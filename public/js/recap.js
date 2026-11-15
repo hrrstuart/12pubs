@@ -1,5 +1,6 @@
 // Recap, Wrapped-style: stats, a title for everyone, and story-sized slides (1080×1920) drawn on canvas.
 // Everything here comes from data the game already tracks, so nobody has to do anything extra on the night.
+import { ICON_PATHS } from "./icons.js";
 export const MODE_LABEL = { chill: "Chill", classic: "Classic", hard: "Savage" };
 
 const PUB_COLORS = ["#ff8a3d", "#6ea8ff", "#ff7eb6", "#4ade80", "#b794f6", "#2dd4bf", "#ff6b6b", "#ffd23f"];
@@ -308,9 +309,10 @@ export function recapText(S, hide) {
 const BIG_GROUP = 12; // above this the recap only shows the extremes
 const W = 1080, H = 1920, INK = "#17171a", CREAM = "#fff7e8", WHITE = "#ffffff";
 const F = (w, s, fam = "Fredoka") => `${w} ${s}px ${fam}, "Arial Rounded MT Bold", system-ui, sans-serif`;
+const B = (s, w = 700) => F(w, s, "Figtree"); // body text on the images
 
 export async function loadFonts() {
-  try { await Promise.all(["700 60px Fredoka", "800 30px Nunito", "700 30px Nunito"].map((f) => document.fonts.load(f))); } catch { /* system fonts */ }
+  try { await Promise.all(["700 60px Fredoka", "600 30px Fredoka", "700 30px Figtree", "600 30px Figtree"].map((f) => document.fonts.load(f))); } catch { /* system fonts */ }
 }
 
 function canvas(bg) {
@@ -334,12 +336,35 @@ function canvas(bg) {
       if (lines.length > maxLines) { lines.length = maxLines; lines[maxLines - 1] = g.fit(lines[maxLines - 1] + "…", font, max); }
       return lines;
     },
-    sticker(t, X, Y, fill = INK, color = WHITE) {
-      x.font = F(700, 30); const w = x.measureText(t).width + 44;
+    // A kicker pill, optionally with one of the app's icons in front of the words
+    sticker(t, X, Y, fill = INK, color = WHITE, ic = null) {
+      x.font = F(600, 30); const pad = ic ? 74 : 26, w = x.measureText(t).width + pad + 26;
       x.save(); x.translate(X, Y); x.rotate(-0.03);
-      x.fillStyle = fill; rr(0, 0, w, 60, 30); x.fill();
-      if (fill !== INK) { x.lineWidth = 5; x.strokeStyle = INK; rr(0, 0, w, 60, 30); x.stroke(); }
-      x.fillStyle = color; x.fillText(t, 22, 41); x.restore();
+      x.fillStyle = fill; rr(0, 0, w, 62, 31); x.fill();
+      if (fill !== INK) { x.lineWidth = 5; x.strokeStyle = INK; rr(0, 0, w, 62, 31); x.stroke(); }
+      if (ic) g.icon(ic, 26, 13, 34, color, 2.6);
+      x.font = F(600, 30); x.fillStyle = color; x.fillText(t, pad, 42); x.restore();
+    },
+    // One of the interface icons (Lucide paths), drawn as an outline. lw is in icon units (the app uses 2.5).
+    icon(name, X, Y, size, color = INK, lw = 2.5) {
+      const els = ICON_SHAPES[name]; if (!els) return;
+      x.save(); x.translate(X, Y); x.scale(size / 24, size / 24);
+      x.strokeStyle = color; x.lineWidth = lw; x.lineCap = "round"; x.lineJoin = "round";
+      for (const p of els) x.stroke(p);
+      x.restore();
+    },
+    // The slide's one illustration: its icon, huge and cropped off the edge, quietly behind everything
+    motif(name, { X = W - 470, Y = -70, size = 640, rot = -0.16, color = INK, alpha = 0.1, lw = 1.6 } = {}) {
+      x.save(); x.globalAlpha = alpha; x.translate(X + size / 2, Y + size / 2); x.rotate(rot);
+      g.icon(name, -size / 2, -size / 2, size, color, lw); x.restore();
+    },
+    // Background interest used to be confetti; it's now the motif. Kept so older calls still draw nothing odd.
+    confetti() {},
+    // Every image carries the address, so anyone who sees a story knows where to go: a folio strip along the bottom
+    footer(t = "12pubs.ie", right = FOLIO) {
+      x.fillStyle = INK; x.fillRect(0, H - 118, W, 118);
+      x.font = F(700, 46); x.fillStyle = "#ffd23f"; x.textAlign = "left"; x.fillText(t, 80, H - 44);
+      if (right) { x.font = F(600, 28); x.fillStyle = WHITE; x.textAlign = "right"; x.fillText(g.fit(right, F(600, 28), W - 160 - x.measureText(t).width - 60), W - 80, H - 48); x.textAlign = "left"; }
     },
     logo(X, Y, s = 1) {
       x.save(); x.translate(X, Y); x.scale(s, s); x.rotate(-0.05);
@@ -359,31 +384,34 @@ function canvas(bg) {
       else g.text(face.letter, X, Y + r * 0.36, F(700, r), INK, "center");
       x.lineWidth = 6; x.strokeStyle = INK; x.beginPath(); x.arc(X, Y, r, 0, 7); x.stroke();
     },
-    // Scattered confetti shapes for background interest — seeded so slides look identical every render
-    confetti(colors, density = 50, seed = 0) {
-      let s = (seed * 1664525 + 1013904223) | 0;
-      const rng = () => { s = (Math.imul(s, 1664525) + 1013904223) | 0; return (s >>> 0) / 4294967296; };
-      for (let i = 0; i < density; i++) {
-        const px = rng() * W, py = rng() * H, size = 10 + rng() * 22, angle = rng() * Math.PI * 2;
-        const type = i % 3; // circle, wide rect, tall rect
-        x.save(); x.globalAlpha = 0.11 + rng() * 0.11;
-        x.fillStyle = colors[Math.floor(rng() * colors.length)];
-        x.translate(px, py); x.rotate(angle);
-        if (type === 0) { x.beginPath(); x.arc(0, 0, size / 2, 0, Math.PI * 2); x.fill(); }
-        else if (type === 1) { x.fillRect(-size / 2, -size / 4, size, size / 2); }
-        else { x.fillRect(-size / 4, -size / 2, size / 2, size); }
-        x.restore();
-      }
-    },
-    // Every image carries the address, so anyone who sees a story knows where to go
-    footer(t = "12pubs.ie") {
-      x.font = F(700, 40); const w = x.measureText(t).width + 60;
-      g.box(W / 2 - w / 2, H - 132, w, 70, 35, WHITE, 6);
-      g.text(t, W / 2, H - 83, F(700, 40), INK, "center");
-    },
   };
   return g;
 }
+
+// The app's icons as canvas paths. Built on first use (Path2D only exists in the browser).
+const ICON_SHAPES = new Proxy({}, { get(cache, name) {
+  if (name in cache) return cache[name];
+  const src = ICON_PATHS[name]; if (!src || typeof Path2D === "undefined") return (cache[name] = null);
+  const num = (el, a) => parseFloat((el.match(new RegExp(`\\b${a}="([^"]+)"`)) || [])[1] || 0);
+  const out = [];
+  for (const el of src.match(/<[a-z]+[^>]*>/g) || []) {
+    const tag = el.slice(1).split(/[\s/>]/)[0], p = new Path2D();
+    if (tag === "path") p.addPath(new Path2D((el.match(/\bd="([^"]+)"/) || [])[1] || ""));
+    else if (tag === "circle") p.arc(num(el, "cx"), num(el, "cy"), num(el, "r"), 0, Math.PI * 2);
+    else if (tag === "ellipse") p.ellipse(num(el, "cx"), num(el, "cy"), num(el, "rx"), num(el, "ry"), 0, 0, Math.PI * 2);
+    else if (tag === "rect") { const r = num(el, "rx"); r && p.roundRect ? p.roundRect(num(el, "x"), num(el, "y"), num(el, "width"), num(el, "height"), r) : p.rect(num(el, "x"), num(el, "y"), num(el, "width"), num(el, "height")); }
+    else if (tag === "line") { p.moveTo(num(el, "x1"), num(el, "y1")); p.lineTo(num(el, "x2"), num(el, "y2")); }
+    else if (tag === "polyline" || tag === "polygon") {
+      const pts = ((el.match(/\bpoints="([^"]+)"/) || [])[1] || "").trim().split(/[\s,]+/).map(Number);
+      for (let k = 0; k < pts.length; k += 2) k ? p.lineTo(pts[k], pts[k + 1]) : p.moveTo(pts[k], pts[k + 1]);
+      if (tag === "polygon") p.closePath();
+    } else continue;
+    out.push(p);
+  }
+  return (cache[name] = out);
+} });
+// The right-hand side of the footer strip: crew and date. Set per night in buildSlides.
+let FOLIO = "";
 
 // What to draw in someone's circle. Hiding names hides faces too.
 let FACES = {};
@@ -391,17 +419,17 @@ const faceOf = (S, p, i, hide) => hide ? { letter: String(i + 1) } : FACES[p.id]
 
 function slideCover(S, hide) {
   const st = nightStats(S), g = canvas("#ff7eb6");
-  g.confetti([WHITE, "#ffd23f", "#6ea8ff", INK], 60, 1);
+  g.motif("finale", { X: W - 560, Y: 330, size: 760, rot: 0.12, alpha: 0.12 });
   g.logo(80, 90);
   const done = st.visited >= 12;
   const big = (t, y) => { let size = 150; while (size > 80) { g.x.font = F(700, size); if (g.x.measureText(t).width <= 920) break; size -= 6; } g.text(t, 80, y, F(700, size)); };
   const crew = (S.settings.crew || "").trim();
   if (crew) g.text(g.fit(crew, F(700, 64), 920), 82, done ? 590 : 570, F(700, 64), WHITE);
-  if (done) { big("We made it!", 720); g.text(day(S.startAt), 82, 810, F(700, 40, "Nunito")); }
+  if (done) { big("We made it!", 720); g.text(day(S.startAt), 82, 810, B(40)); }
   else {
     big(`We did ${st.visited} pubs!`, 700);
-    g.text(g.fit(`Called it at ${st.lastPub || "the pub"}. Still counts.`, F(700, 40, "Nunito"), 920), 82, 780, F(700, 40, "Nunito"));
-    g.text(day(S.startAt), 82, 840, F(700, 36, "Nunito"));
+    g.text(g.fit(`Called it at ${st.lastPub || "the pub"}. Still counts.`, B(40), 920), 82, 780, B(40));
+    g.text(day(S.startAt), 82, 840, B(36, 600));
   }
   // the gang
   const n = S.players.length, r = n > 8 ? 52 : n > 5 ? 64 : 80, gap = r * 2 + 26, perRow = Math.floor((W - 160) / gap);
@@ -412,27 +440,27 @@ function slideCover(S, hide) {
     g.avatar(80 + r + col * gap, 1040 + row * (gap + 10), r, col_, faceOf(S, p, i, hide));
   });
   if (faces < n) g.avatar(80 + r + (faces % perRow) * gap, 1040 + Math.floor(faces / perRow) * (gap + 10), r, WHITE, { letter: `+${n - faces}` });
-  g.box(80, 1460, 920, 240, 32, WHITE);
-  g.text(duration(st.out), 130, 1580, F(700, 90));
-  g.text(`out · ${n} of you · ${MODE_LABEL[S.settings.mode]}`, 130, 1645, F(700, 36, "Nunito"));
+  g.box(80, 1450, 920, 240, 32, WHITE);
+  g.text(duration(st.out), 130, 1570, F(700, 96));
+  g.text(`out · ${n} of you · ${MODE_LABEL[S.settings.mode]}`, 132, 1636, B(36, 600));
   g.footer();
   return g.c;
 }
 
 function slideRoute(S) {
   const g = canvas(CREAM);
-  g.confetti([INK, "#ff7eb6", "#ffd23f", "#6ea8ff"], 50, 4);
-  g.sticker("THE ROUTE", 80, 90);
+  g.motif("pin", { alpha: 0.08 });
+  g.sticker("THE ROUTE", 80, 90, INK, WHITE, "pin");
   const reached = S.plan.filter((p) => p.arrivedAt).length;
   g.text(reached >= 12 ? "12 pubs." : `${reached} of 12.`, 80, 280, F(700, 110));
-  const top = 360, rowH = 92, gap = 18;
+  const top = 350, rowH = 92, gap = 18;
   S.plan.forEach((p, i) => {
     const y = top + i * (rowH + gap), ok = !!p.arrivedAt;
     g.x.globalAlpha = ok ? 1 : 0.35;
     g.box(80, y, 920, rowH, 24, pubColor(i, p.type), 6);
     g.text(String(i + 1), 128, y + 62, F(700, 40), INK, "center");
     g.text(g.fit(p.name, F(700, 40), 600), 180, y + 62, F(700, 40));
-    g.text(ok ? time(p.arrivedAt) : "–", 970, y + 60, F(700, 32, "Nunito"), INK, "right");
+    g.text(ok ? time(p.arrivedAt) : "–", 970, y + 60, B(32), INK, "right");
     g.x.globalAlpha = 1;
   });
   g.footer();
@@ -442,8 +470,8 @@ function slideRoute(S) {
 function slideRules(S, hide) {
   const list = ruleBreaks(S), total = list.reduce((a, r) => a + r.n, 0), most = Math.max(0, ...list.map((r) => r.n));
   const g = canvas("#4ade80");
-  g.confetti([WHITE, "#ffd23f", INK, "#ff7eb6"], 50, 8);
-  g.sticker("📜 THE RULES", 80, 90);
+  g.motif("rule");
+  g.sticker("THE RULES", 80, 90, INK, WHITE, "rule");
   const head = total ? `${plural(total, "rule")} broken.` : "Not one rule broken.";
   let size = 96; g.x.font = F(700, size);
   while (size > 60 && g.x.measureText(head).width > 920) { size -= 4; g.x.font = F(700, size); }
@@ -451,10 +479,10 @@ function slideRules(S, hide) {
   // Rows fit their text; a long night falls back to equal rows so all nine fit
   const top = 340, gap = 18, avail = H - top - 170;
   const layout = (tall) => {
-    const nameSize = tall ? 36 : 30, ruleSize = tall ? 32 : 26, lh = Math.round(ruleSize * 1.25), ruleF = F(700, ruleSize, "Nunito");
+    const nameSize = tall ? 36 : 30, ruleSize = tall ? 32 : 26, lh = Math.round(ruleSize * 1.25), ruleF = B(ruleSize, 600);
     const nameAt = nameSize + (tall ? 20 : 16), ruleAt = nameAt + ruleSize + (tall ? 18 : 16); // baselines from the top of the row
     return list.map((r) => {
-      const text = `${r.by ? `🎁 ${displayName(S, r.by, hide)}'s: ` : ""}“${r.text}”`;
+      const text = `${r.by ? `${displayName(S, r.by, hide)}'s: ` : ""}“${r.text}”`;
       const lines = g.wrap(text, ruleF, 720, tall ? 3 : 2);
       return { r, lines, nameSize, ruleF, lh, nameAt, ruleAt, h: ruleAt + (lines.length - 1) * lh + (tall ? 34 : 22) };
     });
@@ -465,7 +493,8 @@ function slideRules(S, hide) {
   if (stack(rows) > avail) { const h = (avail - gap * (rows.length - 1)) / rows.length; rows.forEach((x) => { x.h = h; x.lines = x.lines.slice(0, Math.max(1, Math.floor((h - x.ruleAt - 12) / x.lh) + 1)); }); }
   let y = top;
   for (const { r, lines, nameSize, ruleF, lh, nameAt, ruleAt, h } of rows) {
-    g.box(80, y, 920, h, 26, r.n && r.n === most ? "#ffd23f" : WHITE, 6); // the one that got you is yellow
+    const worst = r.n && r.n === most; // the one that got you is yellow, and lifted off the page
+    g.box(80, y, 920, h, 26, worst ? "#ffd23f" : WHITE, worst ? 8 : 0);
     const who = r.downfall ? ` · ${r.downfall.ids.map((id) => nameOf(S, id, hide)).join(" & ")}'s downfall` : "";
     const nameF = F(700, nameSize);
     g.text(g.fit(`${r.i + 1} · ${r.name}${who}`, nameF, 740), 120, y + nameAt, nameF);
@@ -479,8 +508,8 @@ function slideRules(S, hide) {
 
 function slideNumbers(S) {
   const st = nightStats(S), g = canvas("#6ea8ff");
-  g.confetti([WHITE, "#ffd23f", "#ff7eb6", INK], 50, 2);
-  g.sticker("THE NUMBERS", 80, 90);
+  g.motif("dice");
+  g.sticker("THE NUMBERS", 80, 90, INK, WHITE, "dice");
   g.text("The damage.", 80, 280, F(700, 110));
   const tiles = [
     [duration(st.out), "out"],
@@ -490,9 +519,9 @@ function slideNumbers(S) {
   ];
   tiles.forEach(([big, small], k) => {
     const X = 80 + (k % 2) * 470, Y = 360 + Math.floor(k / 2) * 290;
-    g.box(X, Y, 440, 250, 30, WHITE);
+    g.box(X, Y, 440, 250, 30, WHITE, 0);
     g.text(g.fit(big, F(700, 96), 380), X + 34, Y + 140, F(700, 96));
-    g.text(small, X + 36, Y + 200, F(700, 34, "Nunito"));
+    g.text(small, X + 36, Y + 200, B(32, 600));
   });
   let y = 960;
   const wide = (label, main, sub, maxLines = 2) => {
@@ -501,32 +530,34 @@ function slideNumbers(S) {
     while (size > 34 && g.wrap(main, F(700, size), 840, 99).length > maxLines) size -= 4;
     const font = F(700, size), lh = Math.round(size * 1.24);
     const lines = g.wrap(main, font, 840, maxLines), h = 120 + lines.length * lh + (sub ? 50 : 0);
-    g.box(80, y, 920, h, 30, "#ffd23f");
-    g.text(label, 120, y + 66, F(700, 30));
+    g.box(80, y, 920, h, 30, "#ffd23f", y === 960 ? 10 : 0); // the headline stat is the only one lifted
+    g.text(label, 120, y + 66, F(600, 28));
     lines.forEach((l, i) => g.text(l, 120, y + 136 + i * lh, font));
-    if (sub) g.text(sub, 120, y + 136 + lines.length * lh + 4, F(700, 32, "Nunito"));
+    if (sub) g.text(sub, 120, y + 136 + lines.length * lh + 4, B(32, 600));
     y += h + 30;
   };
   if (st.ruleThatGotYou) wide("THE RULE THAT GOT YOU", `“${st.ruleThatGotYou.text}”`, `${plural(st.ruleThatGotYou.n, "catch")} at ${st.ruleThatGotYou.pub}`, 3);
-  if (st.peak && y < 1500) wide("PEAK CHAOS", `${time(st.peak.at)}${st.peak.pub ? ` at ${st.peak.pub}` : ""}`, `${st.peak.n} forfeits in 10 minutes`);
-  if (st.longest && y < 1500) wide("LONGEST STAY", st.longest.name, duration(st.longest.ms));
-  if (st.quickest && y < 1500) wide("QUICKEST PINT", st.quickest.name, duration(st.quickest.ms));
+  if (st.peak && y < 1450) wide("PEAK CHAOS", `${time(st.peak.at)}${st.peak.pub ? ` at ${st.peak.pub}` : ""}`, `${st.peak.n} forfeits in 10 minutes`);
+  if (st.longest && y < 1450) wide("LONGEST STAY", st.longest.name, duration(st.longest.ms));
+  if (st.quickest && y < 1450) wide("QUICKEST PINT", st.quickest.name, duration(st.quickest.ms));
   g.footer();
   return g.c;
 }
 
 function slideAwards(S, hide) {
   const g = canvas("#ffd23f");
-  g.confetti([WHITE, "#ff7eb6", "#6ea8ff", INK], 50, 3);
-  g.sticker("THE AWARDS", 80, 90);
+  g.motif("trophy");
+  g.sticker("THE AWARDS", 80, 90, INK, WHITE, "trophy");
   g.text("And the winners…", 80, 280, F(700, 96));
   const colors = ["#ff7eb6", "#4ade80", "#ff8a3d", "#6ea8ff"];
   awards(S, hide).forEach((w, k) => {
     const Y = 360 + k * 360;
-    g.box(80, Y, 920, 320, 34, colors[k]);
-    g.text(w.t.toUpperCase(), 130, Y + 78, F(700, 34));
-    g.text(g.fit(w.n, F(700, 100), 820), 130, Y + 200, F(700, 100));
-    g.text(g.fit(w.d, F(700, 36, "Nunito"), 820), 130, Y + 262, F(700, 36, "Nunito"));
+    g.box(80, Y, 920, 320, 34, colors[k], k ? 6 : 10);
+    g.text(w.t.toUpperCase(), 130, Y + 78, F(600, 30));
+    // ties can be long ("The Long Hall & Kehoe's"): shrink before cutting off
+    let ns = 100; g.x.font = F(700, ns); while (ns > 50 && g.x.measureText(w.n).width > 820) { ns -= 4; g.x.font = F(700, ns); }
+    g.text(g.fit(w.n, F(700, ns), 820), 130, Y + 200, F(700, ns));
+    g.text(g.fit(w.d, B(34, 600), 820), 130, Y + 262, B(34, 600));
   });
   g.footer();
   return g.c;
@@ -534,8 +565,8 @@ function slideAwards(S, hide) {
 
 function slideMissions(S, hide) {
   const g = canvas("#b794f6");
-  g.confetti([WHITE, "#ffd23f", INK, "#ff7eb6"], 50, 5);
-  g.sticker("🤫 SECRET MISSIONS", 80, 90);
+  g.motif("mask");
+  g.sticker("SECRET MISSIONS", 80, 90, INK, WHITE, "mask");
   const done = S.players.filter((p) => p.mission && p.mission.result === true).length;
   g.text(`${done} of ${S.players.length} pulled it off.`, 80, 270, F(700, done >= 10 ? 76 : 86));
   // a big group only shows the ones who pulled it off
@@ -544,12 +575,18 @@ function slideMissions(S, hide) {
   const big = rowH > 170;
   rows.forEach((p, i) => {
     const y = top + i * (rowH + gap);
-    g.box(80, y, 920, rowH, 26, WHITE, 6);
-    const res = p.mission && p.mission.result === true ? "✅" : p.mission && p.mission.busted ? "🚨" : p.mission && p.mission.result === false ? "❌" : "–";
-    g.text(res, 950, y + (big ? 80 : rowH / 2 + 16), F(700, big ? 56 : 40), INK, "right");
+    const won = p.mission && p.mission.result === true;
+    g.box(80, y, 920, rowH, 26, WHITE, 0);
+    // result: a little badge with an icon, green for pulled it off, coral for busted or failed
+    const res = won ? ["check", "#4ade80"] : p.mission && p.mission.busted ? ["siren", "#ff6b6b"] : p.mission && p.mission.result === false ? ["x", "#ff6b6b"] : null;
+    if (res) {
+      const r = big ? 38 : 28, cx = 940 - r, cy = y + (big ? 74 : rowH / 2);
+      g.x.fillStyle = res[1]; g.x.beginPath(); g.x.arc(cx, cy, r, 0, 7); g.x.fill(); g.x.lineWidth = 4; g.x.strokeStyle = INK; g.x.stroke();
+      g.icon(res[0], cx - r * 0.6, cy - r * 0.6, r * 1.2, INK, 3);
+    }
     const setBy = p.mission && p.mission.byName && !hide ? ` · set by ${p.mission.byName}` : "";
     g.text(g.fit(displayName(S, p.n, hide) + setBy, F(700, big ? 44 : 34), 720), 120, y + (big ? 70 : rowH / 2 - 4), F(700, big ? 44 : 34));
-    const font = F(700, big ? 34 : 26, "Nunito");
+    const font = B(big ? 32 : 26, 600);
     const lines = g.wrap(p.mission ? p.mission.text : "", font, big ? 780 : 760, big ? 3 : 1);
     lines.forEach((l, k) => g.text(l, 120, y + (big ? 124 : rowH / 2 + 32) + k * (big ? 42 : 30), font));
   });
@@ -559,8 +596,8 @@ function slideMissions(S, hide) {
 
 function slideSurprises(S, hide) {
   const list = (S.plants || []).filter((x) => x.status === "approved"), g = canvas("#ff8a3d");
-  g.confetti([WHITE, "#ffd23f", INK, "#6ea8ff"], 50, 6);
-  g.sticker("🎁 PLANTED SURPRISES", 80, 90);
+  g.motif("gift");
+  g.sticker("PLANTED SURPRISES", 80, 90, INK, WHITE, "gift");
   const caught = list.reduce((a, x) => a + (x.breaks || 0), 0);
   g.text(caught ? `${plural(caught, "catch")}.` : "Sneaky.", 80, 270, F(700, 96));
   const rows = list.length > 5 ? list.slice().sort((a, b) => (b.breaks || 0) - (a.breaks || 0)).slice(0, 5) : list; // the five that did the most damage
@@ -568,12 +605,17 @@ function slideSurprises(S, hide) {
   rows.forEach((x, k) => {
     const y = top + k * (rowH + gap);
     const who = hide ? "Player " + (S.players.findIndex((p) => p.id === x.by) + 1) : x.byName;
-    g.box(80, y, 920, rowH, 28, WHITE, 6);
-    g.text(g.fit(`${who}'s ${x.kind} · Pub ${x.pub + 1}`, F(700, 34), 820), 120, y + 56, F(700, 34));
-    const lines = g.wrap(`“${x.text}”`, F(700, rowH > 220 ? 38 : 30, "Nunito"), 840, rowH > 220 ? 3 : 2);
-    lines.forEach((l, j) => g.text(l, 120, y + 106 + j * (rowH > 220 ? 46 : 36), F(700, rowH > 220 ? 38 : 30, "Nunito")));
-    const res = !x.revealed ? "Never got its moment 😢" : x.kind === "rule" ? (x.breaks ? `${plural(x.breaks, "catch")} 😈` : "Nobody got caught 😇") : x.state === "done" ? "Done ✅" : "Dodged 🫣";
-    g.text(res, 120, y + rowH - 30, F(700, 30), "#a8322d");
+    const hit = x.kind === "rule" && x.breaks;
+    g.box(80, y, 920, rowH, 28, WHITE, 0);
+    g.text(g.fit(`${who}'s ${x.kind} · Pub ${x.pub + 1}`, F(700, 34), 820), 120, y + 58, F(700, 34));
+    const qf = B(rowH > 220 ? 36 : 30, 600);
+    const lines = g.wrap(`“${x.text}”`, qf, 840, rowH > 220 ? 3 : 2);
+    lines.forEach((l, j) => g.text(l, 120, y + 108 + j * (rowH > 220 ? 46 : 38), qf));
+    const res = !x.revealed ? "Never got its moment" : x.kind === "rule" ? (x.breaks ? plural(x.breaks, "catch") : "Nobody got caught") : x.state === "done" ? "Done" : "Dodged";
+    // the result as a little pill: ink if it did damage, outlined if not
+    g.x.font = F(600, 28); const pw = g.x.measureText(res).width + 40, py = y + rowH - 72;
+    g.x.fillStyle = hit ? INK : WHITE; g.rr(120, py, pw, 48, 24); g.x.fill(); g.x.lineWidth = 4; g.x.strokeStyle = INK; g.rr(120, py, pw, 48, 24); g.x.stroke();
+    g.text(res, 140, py + 34, F(600, 28), hit ? "#ffd23f" : INK);
   });
   g.footer();
   return g.c;
@@ -581,17 +623,17 @@ function slideSurprises(S, hide) {
 
 function slideQuotes(S, hide) {
   const qs = (S.quotes || []).slice(-3).reverse(), g = canvas("#2dd4bf");
-  g.confetti([WHITE, "#ffd23f", INK, "#ff7eb6"], 50, 7);
-  g.sticker("💬 QUOTE OF THE NIGHT", 80, 90);
+  g.motif("quote");
+  g.sticker("QUOTE OF THE NIGHT", 80, 90, INK, WHITE, "quote");
   g.text(qs.length > 1 ? "Overheard." : "Said out loud.", 80, 270, F(700, 96));
   const one = qs.length === 1, size = one ? 76 : 50, lh = Math.round(size * 1.2);
   let y = 340;
   qs.forEach((q) => {
     const lines = g.wrap(`“${q.text}”`, F(700, size), 820, one ? 6 : 3);
     const h = 90 + lines.length * lh + 40;
-    g.box(80, y, 920, h, 32, WHITE);
+    g.box(80, y, 920, h, 32, WHITE, y === 340 ? 10 : 0);
     lines.forEach((l, k) => g.text(l, 130, y + 50 + lh + k * lh - 10, F(700, size)));
-    g.text(hide ? "" : `added by ${q.byName}`, 130, y + h - 36, F(700, 30, "Nunito"), "#555");
+    g.text(hide ? "" : `added by ${q.byName}`, 130, y + h - 36, B(30, 600), "#555");
     y += h + 30;
   });
   g.footer();
@@ -601,7 +643,6 @@ function slideQuotes(S, hide) {
 function slidePlayer(S, p, i, hide) {
   const tt = titles(S)[p.id], name = displayName(S, p.n, hide), g = canvas(playerColor(i));
   const rank = 1 + S.players.filter((x) => x.forf > p.forf).length; // ties share a rank
-  g.confetti([WHITE, INK, "#ffd23f"], 45, i + 10);
   g.logo(80, 80, 0.62);
   const tag = g.fit((S.settings.crew || "MY 12 PUBS").toUpperCase(), F(700, 30), 420);
   g.x.font = F(700, 30); g.sticker(tag, W - 80 - (g.x.measureText(tag).width + 44), 108, WHITE, INK);
@@ -614,9 +655,9 @@ function slidePlayer(S, p, i, hide) {
   g.x.font = F(700, titleSize);
   while (titleSize > 52 && g.x.measureText(tt.t).width > 840) { titleSize -= 4; g.x.font = F(700, titleSize); }
   g.text(g.fit(tt.t, F(700, titleSize), 840), W / 2, 1060, F(700, titleSize), INK, "center");
-  g.wrap(tt.d, F(700, 36, "Nunito"), 820, 2).forEach((l, k) => g.text(l, W / 2, 1120 + k * 46, F(700, 36, "Nunito"), INK, "center"));
+  g.wrap(tt.d, B(34, 600), 820, 2).forEach((l, k) => g.text(l, W / 2, 1120 + k * 46, B(34, 600), INK, "center"));
   // stats
-  const mission = S.settings.missions && p.mission ? (p.mission.result === true ? "✅" : p.mission.result === false ? "❌" : "–") : null;
+  const mission = S.settings.missions && p.mission ? (p.mission.result === true ? "check" : p.mission.result === false ? "x" : "–") : null;
   const pubs = attended(S, p);
   const tiles = [[String(p.forf), p.forf === 1 ? "forfeit" : "forfeits"]];
   if (challengesOn(S)) tiles.push([String(p.chall), p.chall === 1 ? "challenge" : "challenges"]);
@@ -625,15 +666,16 @@ function slidePlayer(S, p, i, hide) {
   const tw = (920 - 24 * (tiles.length - 1)) / tiles.length;
   tiles.forEach(([big, small], k) => {
     const X = 80 + k * (tw + 24);
-    g.box(X, 1280, tw, 230, 28, "#fff7e8", 8);
-    g.text(big, X + tw / 2, 1410, F(700, 96), INK, "center");
-    g.text(small, X + tw / 2, 1470, F(700, 30, "Nunito"), INK, "center");
+    g.box(X, 1270, tw, 230, 28, "#fff7e8", 0);
+    if (big === "check" || big === "x") g.icon(big, X + tw / 2 - 44, 1318, 88, INK, 3.4);
+    else g.text(big, X + tw / 2, 1400, F(700, 96), INK, "center");
+    g.text(small, X + tw / 2, 1462, B(30, 600), INK, "center");
   });
   const joint = S.players.filter((x) => x.forf === p.forf).length > 1;
-  g.text(p.forf ? `${joint ? "Joint " : ""}#${rank} most caught of ${S.players.length}` : "Never caught. Not once.", W / 2, 1584, F(700, 44), INK, "center");
+  g.text(p.forf ? `${joint ? "Joint " : ""}#${rank} most caught of ${S.players.length}` : "Never caught. Not once.", W / 2, 1572, F(700, 44), INK, "center");
   const lines = receipts(S, p, hide).slice(0, 3);
   if (!lines.length) lines.push(day(S.startAt));
-  lines.forEach((l, k) => g.text(g.fit(l, F(700, 32, "Nunito"), 900), W / 2, 1642 + k * 44, F(700, 32, "Nunito"), INK, "center"));
+  lines.forEach((l, k) => g.text(g.fit(l, B(30, 600), 900), W / 2, 1630 + k * 42, B(30, 600), INK, "center"));
   g.footer("Get yours at 12pubs.ie");
   return g.c;
 }
@@ -641,6 +683,8 @@ function slidePlayer(S, p, i, hide) {
 // Every slide, in order. Players see their own card first.
 export async function buildSlides(S, hide, myId, photos = {}) {
   await loadFonts();
+  const when = S.startAt ? new Date(S.startAt).toLocaleDateString("en-IE", { day: "numeric", month: "short", year: "numeric" }) : "";
+  FOLIO = [(S.settings.crew || "").trim(), when].filter(Boolean).join(" · ");
   FACES = {};
   await Promise.all(Object.entries(photos).map(([id, url]) => new Promise((res) => {
     const im = new Image(); im.onload = () => { FACES[id] = im; res(); }; im.onerror = res; im.src = url;

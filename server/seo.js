@@ -44,11 +44,12 @@ function page({ title, description, path, body, jsonld }) {
   .seo h3{font:700 19px var(--display);margin:18px 0 6px}
   .seo p{font-size:17px;line-height:1.5;margin:0 0 12px}
   .seo ol,.seo ul{padding-left:22px;margin:6px 0 12px} .seo li{margin:0 0 7px;font-size:16.5px;line-height:1.4}
-  .seo .cta{display:block;margin:18px 0}
+  .seo .cta{margin:18px 0}
   .seo nav a{margin-right:14px;font:700 15px var(--display)}
   .seo details{border:var(--line);border-radius:16px;background:var(--white);padding:0 14px;margin:0 0 10px}
   .seo summary{font:700 17px var(--display);padding:12px 0;cursor:pointer}
-  .seo .note{font-size:14px;color:var(--muted)}
+  .seo .note{display:block;font-size:14px;color:var(--muted);background:none;border:0;padding:0;margin-bottom:0}
+  .seo details{border:var(--b1)}
 </style>
 ${jsonld ? `<script type="application/ld+json">${JSON.stringify(jsonld)}</script>` : ""}
 </head><body><main class="wrap seo">

@@ -5,26 +5,29 @@ import { socket, call, host, loadSession, saveSession, clearSession, getJSON, ca
 import { buildSlides, titles, recapText, nightStats, duration, MODE_LABEL, displayName, pubColor, playerColor, comingsAndGoings } from "./recap.js";
 import qrcode from "/vendor/qrcode.mjs";
 import { getPhoto, setPhoto, removePhoto, prunePhotos, fileToAvatar } from "./photos.js";
+import { icon } from "./icons.js";
 
 // Change this before launch: shown on the terms & privacy page
 const CONTACT_EMAIL = "hello@12pubs.ie";
 
 /* ---------- constants & helpers ---------- */
-const CATS = [["drinking", "🍺 Drinking"], ["talking", "🗣️ Talking"], ["social", "🤝 Social"], ["dares", "😈 Dares"], ["physical", "💪 Physical"], ["brain", "🧠 Brain"], ["silly", "🤪 Silly"]];
-const MODES = [["chill", "😇", "Chill", "mild & silly"], ["classic", "🍺", "Classic", "proper rules"], ["hard", "😈", "Savage", "rules stack"]];
+const CATS = [["drinking", "beer", "Drinking"], ["talking", "talk", "Talking"], ["social", "users", "Social"], ["dares", "flame", "Dares"], ["physical", "dumbbell", "Physical"], ["brain", "brain", "Brain"], ["silly", "sparkles", "Silly"]];
+const MODES = [["chill", "smile", "Chill", "mild & silly"], ["classic", "beer", "Classic", "proper rules"], ["hard", "flame", "Savage", "rules stack"]];
 const SPECIAL = {
-  water: { em: "💧", tag: "Water stop", text: "Everyone has a water or soft drink before anything else." },
-  food: { em: "🍟", tag: "Food stop", text: "Chips, a toastie, anything. Nobody skips." },
-  finale: { em: "🎉", tag: "The finale", text: "All rules lifted. Toast whoever made it." },
+  water: { ic: "water", c: "var(--water)", tag: "Water stop", text: "Everyone has a water or soft drink before anything else." },
+  food: { ic: "food", c: "var(--yellow)", tag: "Food stop", text: "Chips, a toastie, anything. Nobody skips." },
+  finale: { ic: "finale", c: "var(--pink)", tag: "The finale", text: "All rules lifted. Toast whoever made it." },
 };
+const spTag = (type, size = 15) => `${icon(SPECIAL[type].ic, size)} ${SPECIAL[type].tag}`;
 const EMOJI_FALLBACK = ["🍺", "🍻", "🥃", "🍷", "🥂", "😎", "🤠", "🥳", "😈", "😇", "🤡", "👻", "👽", "🤖", "💀", "🦄", "🐸", "🐶", "🐱", "🦊", "🐻", "🐼", "🐙", "🦖", "🔥", "⚡", "🌈", "⭐", "💅", "🕺", "💃", "🎸", "⚽", "🏀", "☘️", "🎄"];
-const STOP_TAG = ["", "", "", "💧 water", "", "", "", "🍟 food", "", "", "", "🎉 finale"];
+const STOP_TAG = { 3: "water", 7: "food", 11: "finale" };
 
 const app = document.getElementById("app");
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const time = (t) => new Date(t || Date.now()).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-const dots = (n) => "●".repeat(n) + "○".repeat(3 - n);
+// How hard a challenge or forfeit is: three dots
+const dots = (n) => `<span class="int" aria-label="${n} of 3">${[0, 1, 2].map((k) => `<i class="${k < n ? "on" : ""}"></i>`).join("")}</span>`;
 const mapsSearch = (p) => "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(p.street ? `${p.name}, ${p.street}` : p.name);
 function mapsDir(o, pts) {
   const ll = (p) => `${p.lat},${p.lng}`, dest = pts[pts.length - 1], way = pts.slice(0, -1).map(ll).join("|");
@@ -66,12 +69,12 @@ const av = (n, small) => {
 function pictureSheet({ title, emoji, photo, note, onEmoji, onPhoto, onRemove }) {
   const list = (META && META.emojis) || EMOJI_FALLBACK;
   const ov = openOverlay(`<div class="card">
-    <h3 style="font-size:22px;margin-bottom:12px">${esc(title)}</h3>
-    <div class="emojigrid">${list.map((e) => `<button data-e="${e}" aria-pressed="${e === emoji}">${e}</button>`).join("")}</div>
-    <label class="btn blue" style="margin:16px 0 10px">📷 ${photo ? "Change photo" : "Add a photo"}<input type="file" accept="image/*" id="pfile" hidden></label>
-    ${photo ? `<button class="btn" id="prm" style="margin-bottom:10px">Remove photo</button>` : ""}
-    <p class="small muted" style="margin:0 0 12px">${note}</p>
-    <button class="btn ghost" id="pclose" style="margin:0">Done</button></div>`, true);
+    ${sheetHead(null, esc(title))}
+    <div class="emojigrid" style="margin-top:var(--s3)">${list.map((e) => `<button data-e="${e}" aria-pressed="${e === emoji}">${e}</button>`).join("")}</div>
+    <label class="btn blue" style="margin:var(--s4) 0 var(--s3)">${icon("camera")} ${photo ? "Change photo" : "Add a photo"}<input type="file" accept="image/*" id="pfile" hidden></label>
+    ${photo ? `<button class="btn" id="prm">Remove photo</button>` : ""}
+    <p class="small muted" style="margin:0">${note}</p>
+    <div class="sheet-acts"><button class="btn ghost" id="pclose">Done</button></div></div>`, true);
   ov.querySelectorAll("[data-e]").forEach((b) => (b.onclick = () => { closeOverlay(); onEmoji(b.dataset.e === emoji ? null : b.dataset.e); }));
   ov.querySelector("#pfile").onchange = async (e) => {
     const f = e.target.files && e.target.files[0]; if (!f) return;
@@ -96,6 +99,8 @@ function editMyPicture() { // a player on their own phone
     onRemove: () => { removePhoto(S.code, me.id); render(); } });
 }
 const isHost = () => ME && ME.role === "host";
+// The top of every sheet: an icon, a title, and an optional line under it
+const sheetHead = (ic, title, sub) => `<h3 class="sheet-title">${ic ? icon(ic, 22) : ""}${title}</h3>${sub ? `<p class="sheet-sub">${sub}</p>` : ""}`;
 const bar = (html) => `<div class="bar"><div class="inner">${html}</div></div>`;
 
 /* ---------- rendering ---------- */
@@ -176,10 +181,10 @@ function setAgeOk() { ageMem = true; try { localStorage.setItem(AGE_KEY, "yes");
 
 /* ---------- "Look after each other": shown to everyone, in big writing, before the night starts ---------- */
 const LOOK_AFTER = [
-  ["🛑", "If a mate's had too much, call it.", "Water, food, a taxi home. That's the move, not one more."],
-  ["🫂", "Nobody gets left behind.", "Nobody walks home alone. Nobody gets left in a pub."],
-  ["🥤", "Nobody has to drink.", "Soft drinks count. Skip anything, no questions asked."],
-  ["🎄", "This time of year is for fun, not A&E.", "The best nights are the ones everyone remembers."],
+  ["stop", "If a mate's had too much, call it.", "Water, food, a taxi home. That's the move, not one more."],
+  ["heart", "Nobody gets left behind.", "Nobody walks home alone. Nobody gets left in a pub."],
+  ["soft", "Nobody has to drink.", "Soft drinks count. Skip anything, no questions asked."],
+  ["sparkles", "This time of year is for fun, not A&E.", "The best nights are the ones everyone remembers."],
 ];
 const pledgeKey = () => `12pubs-pledge-${S.code}`;
 const pledged = () => { try { return localStorage.getItem(pledgeKey()) === "1"; } catch { return !!lookAfterSeen[S.code]; } };
@@ -188,48 +193,49 @@ function markPledged() { lookAfterSeen[S.code] = true; try { localStorage.setIte
 function lookAfterScreen(onGo, label) {
   const ov = openOverlay(`<div class="card lookafter">
     <span class="sticker">Before you go</span>
-    <h2 style="margin:12px 0 4px;font-size:34px">Look after each other 🫂</h2>
-    ${LOOK_AFTER.map(([em, big, small]) => `<div class="la"><span class="em">${em}</span><div><b>${big}</b><span>${small}</span></div></div>`).join("")}
-    <div class="sos"><b>🚑 Emergency?</b> Call <a href="tel:112">112</a> or <a href="tel:999">999</a>. Free from any phone.</div>
-    <button class="btn pink big" id="lago" style="margin:16px 0 0">${label}</button></div>`);
+    <h2>Look after each other</h2>
+    ${LOOK_AFTER.map(([ic, big, small]) => `<div class="la"><span class="glyph">${icon(ic, 22)}</span><div><b>${big}</b><span>${small}</span></div></div>`).join("")}
+    <div class="sos">${icon("call", 22)}<span><b>Emergency?</b> Call <a href="tel:112">112</a> or <a href="tel:999">999</a>. Free from any phone.</span></div>
+    <button class="btn pink big" id="lago" style="margin:20px 0 0">${label}</button></div>`);
   ov.onclick = null; // has to be tapped through, not dismissed by accident
   ov.querySelector("#lago").onclick = () => { markPledged(); closeOverlay(); onGo && onGo(); };
 }
 // Everyone else sees it once, the moment the night starts on their phone
 function maybeLookAfter() {
   if (!S || isHost() || ovEl || pledged() || !["missions", "live"].includes(S.phase)) return;
-  lookAfterScreen(null, "Got it 🍻");
+  lookAfterScreen(null, "Got it");
 }
 
 const PLAY_SAFE = [
-  ["🥤", "Nobody has to drink to play.", "Soft drinks and halves always count."],
-  ["💧", "Do the water and food stops.", "Pubs 4 and 8. Actually do them."],
-  ["🎟", "Skip anything you're not up for.", "No questions asked."],
-  ["🫂", "Look after each other.", "Nobody walks home alone."],
-  ["🚗", "Never drink and drive.", "Plan your way home before you start."],
-  ["🚑", "Emergency? Call 112 or 999.", "Free from any phone in Ireland."],
+  ["soft", "Nobody has to drink to play.", "Soft drinks and halves always count."],
+  ["water", "Do the water and food stops.", "Pubs 4 and 8. Actually do them."],
+  ["ticket", "Skip anything you're not up for.", "No questions asked."],
+  ["heart", "Look after each other.", "Nobody walks home alone."],
+  ["car", "Never drink and drive.", "Plan your way home before you start."],
+  ["call", "Emergency? Call 112 or 999.", "Free from any phone in Ireland."],
 ];
-const playSafeList = () => `<div class="safe">${PLAY_SAFE.map(([em, b, t]) => `<div class="saferow"><span class="em">${em}</span><span><b>${b}</b> ${t}</span></div>`).join("")}</div>`;
+const playSafeList = () => `<div class="safe">${PLAY_SAFE.map(([ic, b, t]) => `<div class="saferow">${icon(ic, 20)}<span><b>${b}</b> ${t}</span></div>`).join("")}</div>`;
 
 function gateScreen() {
   if (underage) {
-    app.innerHTML = `<div class="hero"><div style="font-size:64px">🧃</div><h2 style="margin-top:8px">Sorry, 12 Pubs is for over-18s only.</h2><p class="lead">Come back when you're 18.</p></div>
-      <button class="btn" id="back">← Back</button>`;
+    app.innerHTML = `<div class="hero"><div class="logo"><span class="n">12</span><span class="w">PUBS</span></div></div>
+      <div class="card center"><h2>Sorry, 12 Pubs is for over-18s only.</h2><p class="lead">Come back when you're 18.</p></div>
+      <button class="btn" id="back">${icon("left")} Back</button>`;
     $("back").onclick = () => { underage = false; render(); };
     return;
   }
   app.innerHTML = `
-  <div class="hero" style="padding-bottom:14px"><div class="logo"><span class="n">12</span><span class="w">PUBS</span></div></div>
-  <div class="card center" style="background:var(--yellow)">
+  <div class="hero"><div class="logo"><span class="n">12</span><span class="w">PUBS</span></div></div>
+  <div class="card hero center" style="background:var(--yellow)">
     <h2>Are you 18 or over?</h2>
-    <p style="margin:8px 0 16px">12 Pubs is a game for adults out on a pub crawl.</p>
+    <p style="margin:var(--s2) 0 var(--s5)">12 Pubs is a game for adults out on a pub crawl.</p>
     <button class="btn pink big" id="yes">Yes, I'm 18+</button>
     <button class="btn ghost" id="no" style="margin:0">No</button>
   </div>
-  <div class="card"><h3 style="font-size:20px;margin-bottom:10px">Play it sound 🍻</h3>${playSafeList()}
-    <p class="small muted" style="margin:12px 0 0">Advice and support: <a href="https://www.drinkaware.ie" target="_blank" rel="noopener">drinkaware.ie</a></p></div>
-  <p class="center small muted">By continuing you agree to the <button class="linkbtn small" id="terms">terms & privacy</button>.</p>
-  <p class="center small seo-link" style="margin-top:4px"><a href="/rules">Just want the 12 Pubs rules list? →</a></p>`;
+  <div class="card flat"><h3 style="margin-bottom:var(--s4)">Play it sound</h3>${playSafeList()}
+    <p class="small muted" style="margin:var(--s4) 0 0">Advice and support: <a href="https://www.drinkaware.ie" target="_blank" rel="noopener">drinkaware.ie</a></p></div>
+  <p class="foot">By continuing you agree to the <button class="linkbtn" id="terms">terms & privacy</button>.</p>
+  <p class="foot seo-link" style="margin-top:var(--s2)"><a href="/rules">Just want the 12 Pubs rules list?</a></p>`;
   $("yes").onclick = () => { setAgeOk(); render(); window.scrollTo(0, 0); };
   $("no").onclick = () => { underage = true; render(); };
   $("terms").onclick = legalSheet;
@@ -239,31 +245,31 @@ function gateScreen() {
 // `on` = the night's settings, to leave out what's switched off. Without it, everything shows (home page).
 function whatsWhat(on) {
   const all = !on, ch = all || on.challenges !== false, mi = all || on.missions;
-  const opt = all ? ` <span class="small" style="font:700 12px var(--display);background:var(--yellow);border:2px solid var(--ink);border-radius:20px;padding:1px 8px;margin-left:4px">optional</span>` : "";
+  const opt = all ? ` <span class="badge">optional</span>` : "";
   const items = [
-    ["📜", "The rule", "Every pub gets one daft rule, like no first names or no pointing. It lasts till you leave that pub." + (all || on.mode === "hard" ? " On Savage, each rule sticks around for 3 pubs, so they pile up." : "")],
-    ["🙈", "Getting caught", "Spot someone breaking the rule? Tap who got caught on any phone. They get a forfeit."],
-    ["🎲", "Forfeits", `Something daft the app picks for whoever got caught. You get one re-roll.${all || !on.drinkF ? " Forfeits never mean drinking more unless the host turns drinking forfeits on." : ""}`],
-    ["🎟", "Skip tokens", all ? "The host gives everyone 0, 1 or 2. Spend one to dodge a forfeit or a challenge." : `Everyone has ${on.tokens}. Spend one to dodge a forfeit${ch ? " or a challenge" : ""}.`],
-    ["💧", "The stops", "Pub 4 is a water stop, pub 8 is a food stop, and pub 12 is the finale: all rules lifted."],
-    ["🎁", "Planted surprises", `Before the first pub, anyone can plant up to 2 secret rules${ch ? " or challenges" : ""}. Each lands on a random pub and pops up 5 to 15 minutes in. Every catch under your rule counts for you.`],
-    ["💬", "Quote of the night", "Someone says something you'll never let them forget? Add it from the ⋯ menu, or on the recap at the end. One each, and your latest replaces your last. It goes on its own recap slide, and the host can bin any that cross a line."],
-    ...(ch ? [["🎯", "Challenges" + opt, "A dare when you walk in, for one person or the whole group, and surprise ones dropped 10 to 20 minutes into some pubs. Do it, or spend a skip token."]] : []),
-    ...(mi ? [["🤫", "Secret missions" + opt, "Everyone gets a secret job for the night. Pull it off and you give anyone a forfeit. With 5 or more of you, everyone writes one for someone else, and the writer gets 2 guesses to bust whoever has it. Guess wrong and the forfeit's yours."]] : []),
+    ["rule", "The rule", "Every pub gets one daft rule, like no first names or no pointing. It lasts till you leave that pub." + (all || on.mode === "hard" ? " On Savage, each rule sticks around for 3 pubs, so they pile up." : "")],
+    ["hand", "Getting caught", "Spot someone breaking the rule? Tap who got caught on any phone. They get a forfeit."],
+    ["dice", "Forfeits", `Something daft the app picks for whoever got caught. You get one re-roll.${all || !on.drinkF ? " Forfeits never mean drinking more unless the host turns drinking forfeits on." : ""}`],
+    ["ticket", "Skip tokens", all ? "The host gives everyone 0, 1 or 2. Spend one to dodge a forfeit or a challenge." : `Everyone has ${on.tokens}. Spend one to dodge a forfeit${ch ? " or a challenge" : ""}.`],
+    ["water", "The stops", "Pub 4 is a water stop, pub 8 is a food stop, and pub 12 is the finale: all rules lifted."],
+    ["gift", "Planted surprises", `Before the first pub, anyone can plant up to 2 secret rules${ch ? " or challenges" : ""}. Each lands on a random pub and pops up 5 to 15 minutes in. Every catch under your rule counts for you.`],
+    ["quote", "Quote of the night", "Someone says something you'll never let them forget? Add it from the ⋯ menu, or on the recap at the end. One each, and your latest replaces your last. It goes on its own recap slide, and the host can bin any that cross a line."],
+    ...(ch ? [["target", "Challenges" + opt, "A dare when you walk in, for one person or the whole group, and surprise ones dropped 10 to 20 minutes into some pubs. Do it, or spend a skip token."]] : []),
+    ...(mi ? [["mask", "Secret missions" + opt, "Everyone gets a secret job for the night. Pull it off and you give anyone a forfeit. With 5 or more of you, everyone writes one for someone else, and the writer gets 2 guesses to bust whoever has it. Guess wrong and the forfeit's yours."]] : []),
   ];
-  return items.map(([em, t, d]) => `<div class="mrow" style="align-items:flex-start"><span style="font-size:24px;flex:0 0 34px">${em}</span><div><b>${t}</b><div class="small">${d}</div></div></div>`).join("");
+  return `<div>${items.map(([ic, t, d]) => `<div class="mrow"><span class="ico">${icon(ic, 18)}</span><div><b>${t}</b><div class="small muted" style="margin-top:2px">${d}</div></div></div>`).join("")}</div>`;
 }
 function howSheet() {
   const p = S.plan[S.pub], rules = activeRules();
   const now = S.phase !== "live" || !p ? ""
-    : p.type !== "rule" ? `<div class="rule special" style="margin-bottom:14px"><div class="label">${SPECIAL[p.type].em} ${SPECIAL[p.type].tag}</div><p>${esc(SPECIAL[p.type].text)}</p></div>`
-    : `<div class="rule" style="margin-bottom:14px"><span class="label">📜 ${rules.length > 1 ? "Rules right now" : "The rule right now"}</span>${rules.map((r) => `<p>${esc(r)}</p>`).join("")}</div>`;
+    : p.type !== "rule" ? `<div class="rule" style="margin-bottom:var(--s5);background:var(--bg)"><div class="label">${spTag(p.type, 14)}</div><p style="margin-top:6px">${esc(SPECIAL[p.type].text)}</p></div>`
+    : `<div class="rule" style="margin-bottom:var(--s5);background:var(--bg)"><div class="top"><span class="label">${icon("rule", 14)} ${rules.length > 1 ? "Rules right now" : "The rule right now"}</span></div>${rules.map((r) => `<p>${esc(r)}</p>`).join("")}</div>`;
   const mode = { chill: "Chill", classic: "Classic", hard: "Savage" }[S.settings.mode];
   const ov = openOverlay(`<div class="card">
-    <h2 style="margin-bottom:4px">How it works</h2>
-    <p class="small muted" style="margin:0 0 14px">Tonight: ${mode} · challenges ${S.settings.challenges !== false ? "on" : "off"} · secret missions ${S.settings.missions ? "on" : "off"}</p>
+    <h2 class="sheet-title" style="font-size:var(--t-2xl)">How it works</h2>
+    <p class="sheet-sub">Tonight: ${mode} · challenges ${S.settings.challenges !== false ? "on" : "off"} · secret missions ${S.settings.missions ? "on" : "off"}</p>
     ${now}${whatsWhat(S.settings)}
-    <button class="btn ghost" id="close" style="margin:14px 0 0">Back to the night</button></div>`, true);
+    <div class="sheet-acts"><button class="btn" id="close">Back to the night</button></div></div>`, true);
   ov.querySelector("#close").onclick = closeOverlay;
 }
 
@@ -299,16 +305,16 @@ function legalSheet() {
 function qrSvg(text) { const q = qrcode(0, "M"); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 6, margin: 1, scalable: true }); }
 function inviteBlock(line) {
   return `<div class="qr">${qrSvg(joinLink())}</div>
-    <b class="display" style="font-size:22px">Scan to join</b>
-    <p class="small" style="margin:4px 0 12px">${line}</p>
-    <div class="row"><span class="codechip big">${esc(S.code)}</span><button class="btn sm" data-copyinvite>Copy link</button></div>`;
+    <b class="display">Scan to join</b>
+    <p class="small">${line}</p>
+    <div class="row"><span class="codechip big">${esc(S.code)}</span><button class="btn sm" data-copyinvite style="min-height:48px">${icon("copy")} Copy link</button></div>`;
 }
 const inviteLine = () => "Or go to 12pubs.ie and type the code.";
 function wireCopyInvite(root = document) {
   root.querySelectorAll("[data-copyinvite]").forEach((b) => (b.onclick = () => copyText(`🍻 12 Pubs tonight. Join here: ${joinLink()} (code ${S.code})`, "Invite copied")));
 }
 function inviteSheet() {
-  const ov = openOverlay(`<div class="card center">${inviteBlock(inviteLine())}<button class="btn ghost" id="closeqr" style="margin:12px 0 0">Close</button></div>`);
+  const ov = openOverlay(`<div class="card invite">${inviteBlock(inviteLine())}<button class="btn ghost" id="closeqr" style="margin:var(--s3) 0 0">Close</button></div>`);
   wireCopyInvite(ov); ov.querySelector("#closeqr").onclick = closeOverlay;
 }
 
@@ -319,39 +325,34 @@ function homeScreen() {
     <div class="logo"><span class="n">12</span><span class="w">PUBS</span></div>
     <p class="lead">The pub crawl game. One code and everyone's in.</p>
   </div>
-  ${ME && ME.code ? `<button class="btn yellow" id="resume">Back to room ${esc(ME.code)} →</button>` : ""}
-  <button class="btn pink big" id="start">Start a night 🍻</button>
-  <div class="card tight">
-    <div class="label" style="margin-bottom:8px">Got a code from a mate?</div>
-    <div class="row"><input class="input code" id="code" maxlength="4" placeholder="K7Q2" autocomplete="off" autocapitalize="characters"><button class="btn ink sm" id="join" style="flex:0 0 90px">Join</button></div>
+  ${ME && ME.code ? `<button class="btn yellow" id="resume">Back to room ${esc(ME.code)} ${icon("right")}</button>` : ""}
+  <button class="btn pink big" id="start">Start a night ${icon("right")}</button>
+  <div class="card tight" style="margin-top:var(--s5)">
+    <label class="label" for="code" style="margin:2px 0 var(--s2)">Got a code from a mate?</label>
+    <div class="joinbox"><input class="input code" id="code" maxlength="4" placeholder="K7Q2" autocomplete="off" autocapitalize="characters"><button class="btn ink" id="join">Join</button></div>
   </div>
   <div class="feats">
-    <div class="feat" style="background:var(--orange)"><span class="em">📜</span>A rule at every pub</div>
-    <div class="feat" style="background:var(--blue)"><span class="em">⚡</span>Surprise challenges</div>
-    <div class="feat" style="background:var(--green)"><span class="em">🤫</span>Secret missions</div>
-    <div class="feat" style="background:var(--purple)"><span class="em">📸</span>A recap to post</div>
+    ${[["orange", "rule", "A rule at every pub"], ["coral", "dice", "Forfeits when you break it"], ["blue", "qr", "Everyone joins by QR"], ["purple", "images", "A recap to post"]]
+      .map(([c, ic, t]) => `<div class="feat" style="background:var(--${c})"><span class="disc">${icon(ic, 22)}</span><span>${t}</span></div>`).join("")}
   </div>
-  <h2 style="margin:26px 0 6px">New to the 12 Pubs?</h2>
-  <p style="margin:0 0 16px">It's an Irish Christmas tradition. You and your mates do 12 pubs in one night, with a daft rule in every pub. Break the rule and you get a forfeit.</p>
+  <h2 class="section-title">New to the 12 Pubs?</h2>
+  <p style="margin:0 0 var(--s5)">It's an Irish Christmas tradition. You and your mates do 12 pubs in one night, with a daft rule in every pub. Break the rule and you get a forfeit.</p>
   <div class="card">
-    <h3 style="font-size:22px;margin-bottom:12px">How it works</h3>
-    ${[["One person starts a night", "Pick how savage you want it. Takes a couple of minutes."],
+    <h3 style="margin-bottom:var(--s4)">How it works</h3>
+    <div class="steps">${[["One person starts a night", "Pick how savage you want it. Takes a couple of minutes."],
        ["Everyone else scans the code", "No app and no sign-up. Just type your name."],
        ["Go to the pub", "Every pub gets a new rule. Catch someone breaking it and they get a forfeit. Want more? Turn on challenges and secret missions."],
        ["Get your recap", "At the end, everyone gets a card to post. Stop whenever you like, it still counts."]]
-      .map(([t, d], i) => `<div class="step" style="margin-bottom:2px"><span class="num">${i + 1}</span><h3>${t}</h3></div><p class="small" style="margin:0 0 14px">${d}</p>`).join("")}
+      .map(([t, d], i) => `<div class="st"><span class="num">${i + 1}</span><div><b>${t}</b><p>${d}</p></div></div>`).join("")}</div>
   </div>
   <div class="card">
-    <h3 style="font-size:22px;margin-bottom:8px">What's what</h3>
+    <h3 style="margin-bottom:var(--s4)">What's what</h3>
     ${whatsWhat()}
   </div>
-  <div class="card" style="background:var(--yellow)">
-    <b class="display" style="font-size:20px">⏰ Start it on the day</b>
-    <p style="margin:6px 0 0">Open this when you're all together, like at pre-drinks or the first pub. A room closes after 24 hours of nothing happening, so there's no setting it up weeks ahead.</p>
-  </div>
+  <div class="note">${icon("clock", 22)}<div><b>Start it on the day</b><p>Open this when you're all together, like at pre-drinks or the first pub. A room closes after 24 hours of nothing happening, so there's no setting it up weeks ahead.</p></div></div>
   ${ME && ME.code ? `<p class="center"><button class="linkbtn" id="forget">Forget room ${esc(ME.code)}</button></p>` : ""}
-  <p class="center small seo-link" style="margin-top:18px"><a href="/rules">📜 Browse all 200+ rules, challenges & forfeits</a></p>
-  <p class="center small muted" style="margin-top:10px">18+ only · Play it sound · <button class="linkbtn small" id="terms">Terms & privacy</button></p>`;
+  <p class="foot seo-link"><a href="/rules">Browse all 200+ rules, challenges & forfeits</a></p>
+  <p class="foot" style="margin-top:var(--s2)">18+ only · Play it sound · <button class="linkbtn" id="terms">Terms & privacy</button></p>`;
   $("terms").onclick = legalSheet;
   if ($("resume")) { $("resume").onclick = rejoin; $("forget").onclick = leaveRoom; }
   $("start").onclick = () => { view = "setup"; render(); window.scrollTo(0, 0); };
@@ -371,49 +372,52 @@ function setupScreen() {
   const sw = (k) => `<button class="switch" data-sw="${k}" aria-pressed="${d[k]}" aria-label="${k}"></button>`;
   const step = (n, t) => `<div class="step"><span class="num">${n}</span><h3>${t}</h3></div>`;
   let pubs = "";
-  if (d.pubMode === "go") pubs = `<p class="muted small" style="margin:12px 0 0">Pubs start as "Pub 1", "Pub 2"… Name each one as you walk in. Works anywhere.</p>`;
-  if (d.pubMode === "type") pubs = `<div class="typed" style="margin-top:12px">${d.typed.map((v, i) => `<label><span class="n">${i + 1}</span><input class="input" data-ty="${i}" maxlength="60" value="${esc(v)}" placeholder="${i === 0 ? "The Crane Bar" : "Pub " + (i + 1)}">${STOP_TAG[i] ? `<span class="tag">${STOP_TAG[i]}</span>` : ""}</label>`).join("")}</div>`;
+  if (d.pubMode === "go") pubs = `<p class="muted small" style="margin:var(--s4) 0 0">Pubs start as "Pub 1", "Pub 2"… Name each one as you walk in. Works anywhere.</p>`;
+  if (d.pubMode === "type") pubs = `<div class="typed" style="margin-top:var(--s4)">${d.typed.map((v, i) => `<label><span class="n">${i + 1}</span><input class="input" data-ty="${i}" maxlength="60" value="${esc(v)}" placeholder="${i === 0 ? "The Crane Bar" : "Pub " + (i + 1)}">${STOP_TAG[i] ? `<span class="tag">${icon(SPECIAL[STOP_TAG[i]].ic, 13)} ${STOP_TAG[i]}</span>` : ""}</label>`).join("")}</div>`;
   if (d.pubMode === "dublin") {
     const starts = META ? META.starts : { trinity: "Trinity Front Gate" };
     if (!d.route) { pubs = `<p class="muted" style="margin-top:12px">Finding a route…</p>`; loadRoute(); }
-    else pubs = `<select class="input" id="startsel" style="margin-top:12px">${Object.entries(starts).map(([k, v]) => `<option value="${k}" ${k === d.start ? "selected" : ""}>Start: ${esc(v)}</option>`).join("")}</select>
+    else pubs = `<select class="input" id="startsel" style="margin-top:var(--s4)">${Object.entries(starts).map(([k, v]) => `<option value="${k}" ${k === d.start ? "selected" : ""}>Start: ${esc(v)}</option>`).join("")}</select>
       <p class="small" style="margin:10px 0 0"><b>~${d.route.km} km</b> · about <b>${d.route.mins} min</b> walking</p>
       <ol class="routelist">${d.route.route.map((p, i) => `<li><b>${i + 1}</b>${esc(p.name)}<small>${esc(p.street)}</small></li>`).join("")}</ol>
-      <div class="row" style="margin-top:12px"><button class="btn sm" id="reshuffle">🔀 New route</button><a class="btn sm" href="${mapsDir(d.route.start, d.route.route.slice(0, 6))}" target="_blank" rel="noopener">Map 1–6</a><a class="btn sm" href="${mapsDir(d.route.route[5], d.route.route.slice(6))}" target="_blank" rel="noopener">Map 7–12</a></div>`;
+      <div class="row" style="margin-top:var(--s4)"><button class="btn sm" id="reshuffle">${icon("shuffle")} New route</button><a class="btn sm" href="${mapsDir(d.route.start, d.route.route.slice(0, 6))}" target="_blank" rel="noopener">${icon("map")} 1–6</a><a class="btn sm" href="${mapsDir(d.route.route[5], d.route.route.slice(6))}" target="_blank" rel="noopener">${icon("map")} 7–12</a></div>`;
   }
   app.innerHTML = `
-  <button class="back" id="back">← Back</button>
-  <h2 style="margin-bottom:18px">Right, set it up</h2>
+  <button class="back" id="back">${icon("left", 18)} Back</button>
+  <h2 class="title" style="margin-bottom:var(--s5)">Right, set it up</h2>
 
   <div class="card">${step(1, "Who's in charge? (God help us)")}
     <div class="namelist">${d.players.slice(0, 1).map((v, i) => `<div class="namerow"><button class="dot ${d.photos[i] ? "photo" : ""}" data-pic="${i}" aria-label="Pick a picture" style="background-color:${playerColor(i)};${d.photos[i] ? `background-image:url('${d.photos[i]}')` : ""}">${d.photos[i] ? "" : d.emojis[i] || esc((v.trim()[0] || "").toUpperCase()) || "+"}</button><input class="input" data-pl="${i}" maxlength="14" value="${esc(v)}" placeholder="${i === 0 ? "Your name" : "Name"}"></div>`).join("")}</div>
-    <p class="small muted" style="margin:10px 0 0">Tap the circle to pick an emoji or add a photo. Your mates join with a code on the next screen.</p>
-    <div class="label" style="margin:16px 0 8px">Name the crew (optional)</div>
+    <p class="small muted" style="margin:var(--s3) 0 0">Tap the circle to pick an emoji or add a photo. Your mates join with a code on the next screen.</p>
+    <label class="label field-label" for="crew">Name the crew <span class="muted">(optional)</span></label>
     <input class="input" id="crew" maxlength="30" value="${esc(d.crew || "")}" placeholder="Sinéad's 30th, The Accounts Lads…">
   </div>
 
   <div class="card">${step(2, "How bad do you want it?")}
-    <div class="tiles">${MODES.map(([k, em, l, sub]) => `<button class="tile" data-mode="${k}" aria-pressed="${d.mode === k}"><span class="em">${em}</span>${l}<small>${sub}</small></button>`).join("")}</div>
-    <div class="label" style="margin:16px 0 8px">Rule types</div>
-    <div class="chips">${CATS.map(([k, l]) => `<button class="chip" data-cat="${k}" aria-pressed="${d.cats.includes(k)}">${l}</button>`).join("")}</div>
+    <div class="tiles">${MODES.map(([k, ic, l, sub]) => `<button class="tile" data-mode="${k}" aria-pressed="${d.mode === k}">${icon(ic, 26)}<span>${l}<small>${sub}</small></span></button>`).join("")}</div>
+    <div class="label field-label">Rule types</div>
+    <div class="chips">${CATS.map(([k, ic, l]) => `<button class="chip" data-cat="${k}" aria-pressed="${d.cats.includes(k)}">${icon(ic, 16)}${l}</button>`).join("")}</div>
   </div>
 
   <div class="card">${step(3, "Extras (optional)")}
-    <p class="small muted" style="margin:0 0 10px">The proper 12 Pubs is a rule and a forfeit at every pub. That's the night. Turn these on if you want more going on.</p>
-    <div class="toggle"><span><b>🎯 Challenges</b><small>A dare when you walk in, and surprise ones dropped mid-pint</small></span>${sw("challenges")}</div>
-    <div class="toggle"><span><b>🤫 Secret missions</b><small>Everyone gets one, revealed at the end</small></span>${sw("missions")}</div>
-    <div class="toggle"><span><b>🍺 Drinking forfeits</b><small>Off = forfeits never mean drinking more</small></span>${sw("drinkF")}</div>
-    <div class="toggle"><span><b>🎟 Skip tokens each</b><small>Dodge one forfeit or challenge</small></span><div class="stepper">${[0, 1, 2].map((n) => `<button data-tok="${n}" aria-pressed="${d.tokens === n}">${n}</button>`).join("")}</div></div>
+    <p class="small muted" style="margin:-4px 0 var(--s4)">The proper 12 Pubs is a rule and a forfeit at every pub. That's the night. Turn these on if you want more going on.</p>
+    <div>
+    ${[["challenges", "target", "Challenges", "A dare when you walk in, and surprise ones dropped mid-pint"],
+       ["missions", "mask", "Secret missions", "Everyone gets one, revealed at the end"],
+       ["drinkF", "beer", "Drinking forfeits", "Off = forfeits never mean drinking more"]]
+      .map(([k, ic, t, sub]) => `<div class="toggle"><span class="tx">${icon(ic, 22)}<span><b>${t}</b><small>${sub}</small></span></span>${sw(k)}</div>`).join("")}
+    <div class="toggle"><span class="tx">${icon("ticket", 22)}<span><b>Skip tokens each</b><small>Dodge one forfeit or challenge</small></span></span><div class="stepper">${[0, 1, 2].map((n) => `<button data-tok="${n}" aria-pressed="${d.tokens === n}">${n}</button>`).join("")}</div></div>
+    </div>
   </div>
 
   <div class="card">${step(4, "The pubs")}
     <div class="tiles">
-      <button class="tile" data-pm="go" aria-pressed="${d.pubMode === "go"}"><span class="em">🎲</span>As you go</button>
-      <button class="tile" data-pm="type" aria-pressed="${d.pubMode === "type"}"><span class="em">✍️</span>Type them</button>
-      <button class="tile" data-pm="dublin" aria-pressed="${d.pubMode === "dublin"}"><span class="em">🇮🇪</span>Dublin</button>
+      <button class="tile" data-pm="go" aria-pressed="${d.pubMode === "go"}">${icon("pin", 24)}As you go</button>
+      <button class="tile" data-pm="type" aria-pressed="${d.pubMode === "type"}">${icon("pen", 24)}Type them</button>
+      <button class="tile" data-pm="dublin" aria-pressed="${d.pubMode === "dublin"}">${icon("map", 24)}Dublin</button>
     </div>${pubs}
   </div>
-  ${bar(`<button class="btn pink big" id="create">Open the doors →</button>`)}`;
+  ${bar(`<button class="btn pink big" id="create">Open the doors ${icon("right")}</button>`)}`;
 
   $("back").onclick = () => { view = "home"; render(); };
   app.querySelectorAll("[data-pl]").forEach((i) => (i.oninput = () => {
@@ -464,16 +468,16 @@ async function createNight() {
 
 /* ================= shared pieces ================= */
 function topBar(menu = true) {
-  return `<div class="topbar"><div class="minilogo"><span>12</span>PUBS</div><span class="codechip">${esc(S.code)}</span>${menu ? `<button class="iconbtn" id="menu" aria-label="Menu">⋯</button>` : ""}</div>`;
+  return `<div class="topbar"><div class="minilogo"><span>12</span>PUBS</div><span class="codechip">${esc(S.code)}</span>${menu ? `<button class="iconbtn" id="menu" aria-label="Menu">${icon("more", 22)}</button>` : ""}</div>`;
 }
 const joinLink = () => `${location.origin}/#join-${S.code}`;
 
 function ruleList(editable) {
   return `<ul class="plan">${S.plan.map((p, i) => {
     const sp = p.type !== "rule";
-    const gifts = (S.plants || []).filter((x) => x.pub === i).map((x) => `<span class="gift">🎁 ${esc(x.byName)}'s ${x.kind}${x.status === "pending" ? " · needs OK" : ""}</span>`).join("");
-    return `<li><span class="n" style="--c:${pubColor(i, p.type)}">${i + 1}</span><div class="body"><b>${esc(p.name)}</b><div class="r" id="pr${i}">${sp ? `${SPECIAL[p.type].em} ${SPECIAL[p.type].tag}` : esc(p.rule.text)}</div>${gifts}</div>
-      ${editable && !sp ? `<div class="acts"><button data-rr="${i}" aria-label="New rule">🎲</button><button data-ed="${i}" aria-label="Edit">✏️</button></div>` : ""}</li>`;
+    const gifts = (S.plants || []).filter((x) => x.pub === i).map((x) => `<span class="gift">${icon("gift", 12)} ${esc(x.byName)}'s ${x.kind}${x.status === "pending" ? " · needs OK" : ""}</span>`).join("");
+    return `<li><span class="n" style="--c:${pubColor(i, p.type)}">${i + 1}</span><div class="body"><b>${esc(p.name)}</b><div class="r" id="pr${i}">${sp ? `<span class="muted">${spTag(p.type)}</span>` : esc(p.rule.text)}</div>${gifts}</div>
+      ${editable && !sp ? `<div class="acts"><button class="iconbtn flat" data-rr="${i}" aria-label="New rule">${icon("dice", 19)}</button><button class="iconbtn flat" data-ed="${i}" aria-label="Edit">${icon("pencil", 18)}</button></div>` : ""}</li>`;
   }).join("")}</ul>`;
 }
 function wireRuleList() {
@@ -481,7 +485,7 @@ function wireRuleList() {
   app.querySelectorAll("[data-ed]").forEach((b) => (b.onclick = () => editRuleInline(+b.dataset.ed, $("pr" + b.dataset.ed))));
 }
 function editRuleInline(i, box) {
-  box.innerHTML = `<div class="editbox"><input class="input" id="ei" maxlength="140" value="${esc(S.plan[i].rule.text)}"><div class="row"><button class="btn sm green" id="es">Save</button><button class="btn sm" id="ec">Cancel</button></div></div>`;
+  box.innerHTML = `<div class="editbox"><input class="input" id="ei" maxlength="140" value="${esc(S.plan[i].rule.text)}"><div class="row"><button class="btn sm green" id="es">${icon("check")} Save</button><button class="btn sm" id="ec">Cancel</button></div></div>`;
   const inp = $("ei"); inp.focus();
   const done = () => { inp.blur(); render(); };
   const save = async () => { const v = inp.value.trim(); if (v && v !== S.plan[i].rule.text) await H("editRule", { i, text: v }); done(); };
@@ -500,20 +504,20 @@ function activeRules() {
 function pubCard(editable) {
   const i = S.pub, p = S.plan[i], sp = p.type !== "rule";
   let inner;
-  if (sp) inner = `<div class="rule special"><div class="em">${SPECIAL[p.type].em}</div><div class="label" style="margin-top:8px">${SPECIAL[p.type].tag}</div><p>${esc(SPECIAL[p.type].text)}</p></div>`;
+  if (sp) inner = `<div class="rule special"><span class="glyph" style="--c:${SPECIAL[p.type].c}">${icon(SPECIAL[p.type].ic, 32)}</span><div class="label" style="margin-top:var(--s3);display:flex;justify-content:center">${SPECIAL[p.type].tag}</div><p>${esc(SPECIAL[p.type].text)}</p></div>`;
   else {
     const stack = activeRules().slice(1);
-    inner = `<div class="rule ${p.rule.plantId ? "planted" : ""}"><div class="top"><span class="label">${p.rule.plantId ? `🎁 ${esc(p.rule.by)}'s surprise rule` : `📜 The rule${p.rule.cat === "custom" ? " · edited" : ""}`}</span>${editable ? `<button class="linkbtn" id="editrule">edit</button>` : ""}</div>
+    inner = `<div class="rule ${p.rule.plantId ? "planted" : ""}"><div class="top"><span class="label">${p.rule.plantId ? `${icon("gift", 14)} ${esc(p.rule.by)}'s surprise rule` : `${icon("rule", 14)} The rule${p.rule.cat === "custom" ? " · edited" : ""}`}</span>${editable ? `<button class="linkbtn" id="editrule">${icon("pencil", 14)} Edit</button>` : ""}</div>
       <div id="rulebody"><p>${esc(p.rule.text)}</p></div>${p.picked ? `<div class="picked">${esc(p.rule.pick)}: <b>${esc(p.picked)}</b></div>` : ""}</div>
       ${stack.length ? `<div class="stack"><b>Still on from before:</b> ${stack.map(esc).join(" · ")}</div>` : ""}`;
   }
   return `<section class="pub" style="--c:${pubColor(i, p.type)}">
-    <div class="pubtop"><span class="sticker">Pub ${i + 1} of 12</span><span class="t">${p.arrivedAt ? time(p.arrivedAt) : ""}</span></div>
-    <div class="pubname" id="pn"><h1>${esc(p.name)}</h1>${editable ? `<button class="iconbtn" id="rename" aria-label="Rename">✏️</button>` : ""}</div>
-    ${p.generic ? "" : `<a class="maplink" href="${mapsSearch(p)}" target="_blank" rel="noopener">📍 ${esc(p.street || "Open in Maps")}</a>`}
+    <div class="pubtop"><span class="sticker">Pub ${i + 1} of 12</span><span class="t">${p.arrivedAt ? `${icon("clock", 15)} ${time(p.arrivedAt)}` : ""}</span></div>
+    <div class="pubname" id="pn"><h1>${esc(p.name)}</h1>${editable ? `<button class="iconbtn flat" id="rename" aria-label="Rename">${icon("pencil", 18)}</button>` : ""}</div>
+    ${p.generic ? "" : `<a class="maplink" href="${mapsSearch(p)}" target="_blank" rel="noopener">${icon("pin", 15)} ${esc(p.street || "Open in Maps")}</a>`}
     <div class="dots">${S.plan.map((_, j) => `<i class="${j < i ? "on" : j === i ? "now" : ""}"></i>`).join("")}</div>
     ${inner}
-    ${(() => { const n = surprisesToCome(); return n ? `<div class="coming">🎁 ${n} planted surpris${n === 1 ? "e" : "es"} still to come</div>` : ""; })()}
+    ${(() => { const n = surprisesToCome(); return n ? `<div class="coming">${icon("gift", 15)} ${n} planted surpris${n === 1 ? "e" : "es"} still to come</div>` : ""; })()}
   </section>`;
 }
 const surprisesToCome = () => (S.plants || []).filter((x) => x.status === "approved" && !x.revealed && x.pub >= S.pub).length;
@@ -522,29 +526,29 @@ const surprisesToCome = () => (S.plants || []).filter((x) => x.status === "appro
 function plantedCards(editable) {
   return (S.plants || []).filter((x) => x.kind === "challenge" && x.revealed && x.pub === S.pub).map((x) => `
     <div class="chal drop ${x.state !== "open" ? "done" : ""}">
-      <div class="top"><span class="sticker">🎁 ${esc(x.byName)}'s surprise</span></div>
+      <div class="top"><span class="sticker">${icon("gift")} ${esc(x.byName)}'s surprise</span></div>
       <p>${esc(x.text)}</p>
-      <div class="who">👯 Whole group${x.state === "done" ? " · ✅ Done" : ""}</div>
-      ${editable && x.state === "open" ? `<div class="acts"><button class="btn sm green" data-pch="${x.id}">Done ✓</button></div>` : ""}
+      <div class="who">${icon("users")} Whole group${x.state === "done" ? ` · ${icon("check")} Done` : ""}</div>
+      ${editable && x.state === "open" ? `<div class="acts"><button class="btn sm green" data-pch="${x.id}">${icon("check")} Done</button></div>` : ""}
     </div>`).join("");
 }
 function pendingLine(p, editable) {
   const n = (p.dropPending ? 1 : 0) + (p.plantPending || 0);
   if (!n) return "";
   return editable
-    ? `<button class="pending" id="dropnow">⚡ ${n === 1 ? "A surprise is" : n + " surprises are"} coming at this pub · <u>drop one now</u></button>`
-    : `<div class="pending">⚡ A surprise could drop any minute…</div>`;
+    ? `<button class="pending" id="dropnow">${icon("zap")} ${n === 1 ? "A surprise is" : n + " surprises are"} coming at this pub · <u>drop one now</u></button>`
+    : `<div class="pending">${icon("zap")} A surprise could drop any minute…</div>`;
 }
 
 function challengeCard(c, kind, editable) {
   const v = c.group ? null : S.players.find((x) => x.n === c.victim);
   const isMe = ME.playerId && v && v.id === ME.playerId;
-  const status = c.state === "done" ? "✅ Done" : c.state === "skipped" ? "🎟 Skipped" : "";
+  const status = c.state === "done" ? `${icon("check")} Done` : c.state === "skipped" ? `${icon("ticket")} Skipped` : "";
   return `<div class="chal ${kind === "drop" ? "drop" : ""} ${c.state !== "open" ? "done" : ""}">
-    <div class="top"><span class="sticker ${kind === "drop" ? "" : "light"}">${kind === "drop" ? "⚡ Surprise!" : "🎯 Challenge"}</span><span class="int">${dots(c.int)}</span></div>
+    <div class="top"><span class="sticker ${kind === "drop" ? "" : "light"}">${kind === "drop" ? `${icon("zap")} Surprise!` : `${icon("target")} Challenge`}</span>${dots(c.int)}</div>
     <p>${esc(c.text)}</p>
-    <div class="who">${c.group ? "👯 Whole group" : `${av(c.victim, true)} <b>${esc(c.victim)}</b>${isMe ? " (that's you!)" : ""}`}${status ? ` · ${status}` : ""}</div>
-    ${editable && c.state === "open" ? `<div class="acts"><button class="btn sm green" data-ch="${kind}" data-a="done">Done ✓</button>${v && v.tokens > 0 ? `<button class="btn sm" data-ch="${kind}" data-a="skip">Skip 🎟</button>` : ""}${v ? `<button class="btn sm dice" data-ch="${kind}" data-a="new" aria-label="Pick someone else">🎲</button>` : ""}</div>` : ""}
+    <div class="who">${c.group ? `${icon("users")} Whole group` : `${av(c.victim, true)} <b>${esc(c.victim)}</b>${isMe ? " (that's you!)" : ""}`}${status ? ` · ${status}` : ""}</div>
+    ${editable && c.state === "open" ? `<div class="acts"><button class="btn sm green" data-ch="${kind}" data-a="done">${icon("check")} Done</button>${v && v.tokens > 0 ? `<button class="btn sm" data-ch="${kind}" data-a="skip">${icon("ticket")} Skip</button>` : ""}${v ? `<button class="btn sm dice" data-ch="${kind}" data-a="new" aria-label="Pick someone else">${icon("dice")}</button>` : ""}</div>` : ""}
   </div>`;
 }
 
@@ -555,9 +559,9 @@ function forfeitCards(editable) {
     const pl = S.players.find((p) => p.id === f.playerId);
     const mine = ME.playerId === f.playerId;
     return `<div class="chal forfeit ${mine ? "mine" : ""}">
-      <div class="top"><span class="sticker">📣 ${f.by && f.by !== f.n ? `${esc(f.by)} caught ${mine ? "you" : esc(f.n)}` : mine ? "You got caught" : esc(f.n) + " got caught"}</span><span class="int">${dots(f.int)}</span></div>
+      <div class="top"><span class="sticker">${icon("megaphone")} ${f.by && f.by !== f.n ? `${esc(f.by)} caught ${mine ? "you" : esc(f.n)}` : mine ? "You got caught" : esc(f.n) + " got caught"}</span>${dots(f.int)}</div>
       <p>${esc(f.text)}</p>
-      ${editable || mine ? `<div class="acts"><button class="btn sm" data-f="done" data-id="${f.id}">Done ✓</button>${pl.tokens > 0 ? `<button class="btn sm" data-f="skip" data-id="${f.id}">Skip 🎟${pl.tokens}</button>` : ""}${!f.rerolled ? `<button class="btn sm" data-f="reroll" data-id="${f.id}">🎲 Re-roll</button>` : ""}</div>` : f.rerolled ? `<div class="small">Re-rolled. No more changes.</div>` : ""}
+      ${editable || mine ? `<div class="acts"><button class="btn sm" data-f="done" data-id="${f.id}">${icon("check")} Done</button>${pl.tokens > 0 ? `<button class="btn sm" data-f="skip" data-id="${f.id}">${icon("ticket")} Skip · ${pl.tokens}</button>` : ""}${!f.rerolled ? `<button class="btn sm" data-f="reroll" data-id="${f.id}">${icon("dice")} Re-roll</button>` : ""}</div>` : f.rerolled ? `<div class="small">Re-rolled. No more changes.</div>` : ""}
     </div>`;
   }).join("");
 }
@@ -569,25 +573,24 @@ function scores() {
   const sorted = S.players.slice().sort((a, b) => b.forf - a.forf);
   const big = sorted.length > 12, top = big ? sorted.filter((p, i) => i < 10 || p.id === ME.playerId) : sorted;
   return `<div class="scores">${top.map((p) =>
-    `<span class="score ${ME.playerId === p.id ? "mine" : ""} ${p.leftPub != null ? "gone" : ""}">${av(p.n, true)}${esc(p.n)} · ${p.forf}${p.leftPub != null ? " 🛌" : `<span class="tk">${"🎟".repeat(p.tokens)}</span>`}</span>`).join("")}${big ? `<span class="score">+${sorted.length - top.length} more</span>` : ""}</div>`;
+    `<span class="score ${ME.playerId === p.id ? "mine" : ""} ${p.leftPub != null ? "gone" : ""}">${av(p.n, true)}${esc(p.n)}${p.leftPub != null ? `<span class="tk" title="headed home">${icon("bed", 14)}</span>` : p.tokens ? `<span class="tk" title="${p.tokens} skip token${p.tokens === 1 ? "" : "s"}">${icon("ticket", 13)}${p.tokens}</span>` : ""}<span class="n" title="forfeits">${p.forf}</span></span>`).join("")}${big ? `<span class="score">+${sorted.length - top.length} more</span>` : ""}</div>`;
 }
 
 /* ---------- who got caught (host or anyone with their own phone) ---------- */
 function caughtBlock() {
   const list = here();
-  return `<h3 class="h" style="margin-top:4px">Caught someone? 🫵</h3>
-  ${list.length > 12 ? `<button class="btn pink" id="pickcaught" style="margin-bottom:22px">🫵 Someone got caught</button>`
-    : `<div class="faces" style="margin-bottom:22px">${list.map((x) => `<button class="face" data-caught="${x.id}">${av(x.n)}${esc(x.n)}</button>`).join("")}</div>`}`;
+  return `<h3 class="h" style="margin-top:var(--s2)">Caught someone?</h3>
+  ${list.length > 12 ? `<button class="btn pink" id="pickcaught" style="margin-bottom:var(--s6)">${icon("hand")} Someone got caught</button>`
+    : `<div class="faces" style="margin-bottom:var(--s6)">${list.map((x) => `<button class="face" data-caught="${x.id}">${av(x.n)}${esc(x.n)}</button>`).join("")}</div>`}`;
 }
 function wireCaught(report) {
   app.querySelectorAll("[data-caught]").forEach((b) => (b.onclick = () => report(b.dataset.caught)));
-  if ($("pickcaught")) $("pickcaught").onclick = () => pickPerson("🫵 Who got caught?", here(), report);
+  if ($("pickcaught")) $("pickcaught").onclick = () => pickPerson("Who got caught?", here(), report);
 }
 function removeCatchSheet() {
-  const ov = openOverlay(`<div class="card"><h3 style="font-size:22px;margin-bottom:6px">↩️ Take back a forfeit</h3>
-    <p class="small muted" style="margin:0 0 12px">Wrong person, or someone messing? It comes off their total.</p>
-    ${S.catches.length ? S.catches.map((c) => `<div class="row" style="margin-bottom:8px"><span style="flex:1;min-width:0"><b>${esc(c.n)}</b><br><small class="muted">Pub ${c.pub + 1}${c.by ? ` · reported by ${esc(c.by)}` : ""}</small></span><button class="btn sm" data-rm="${c.id}" style="flex:0 0 auto;width:auto;margin:0">Remove</button></div>`).join("") : `<p class="muted">Nobody's been caught yet. Suspicious.</p>`}
-    <button class="btn ghost" id="rmx" style="margin:16px 0 0">Close</button></div>`, true);
+  const ov = openOverlay(`<div class="card">${sheetHead("undo", "Take back a forfeit", "Wrong person, or someone messing? It comes off their total.")}
+    ${S.catches.length ? `<div>${S.catches.map((c) => `<div class="mrow" style="align-items:center">${av(c.n, true)}<span class="grow" style="flex:1;min-width:0"><b>${esc(c.n)}</b><br><small class="muted">Pub ${c.pub + 1}${c.by ? ` · reported by ${esc(c.by)}` : ""}</small></span><button class="btn sm" data-rm="${c.id}" style="flex:0 0 auto;width:auto">Remove</button></div>`).join("")}</div>` : `<p class="muted">Nobody's been caught yet. Suspicious.</p>`}
+    <div class="sheet-acts"><button class="btn ghost" id="rmx">Close</button></div></div>`, true);
   ov.querySelector("#rmx").onclick = closeOverlay;
   ov.querySelectorAll("[data-rm]").forEach((b) => (b.onclick = async () => { if (await H("removeCatch", { id: +b.dataset.rm })) { closeOverlay(); toast("Taken back ↩️"); } }));
 }
@@ -596,11 +599,11 @@ function removeCatchSheet() {
 function addPlayerSheet() {
   let emoji = null;
   const list = (META && META.emojis) || EMOJI_FALLBACK;
-  const ov = openOverlay(`<div class="card"><h3 style="font-size:22px;margin-bottom:12px">👋 Who's joining?</h3>
-    <input class="input" id="np" maxlength="14" placeholder="Their name">
-    <div class="emojigrid" style="margin-top:12px">${list.map((e) => `<button data-e="${e}" aria-pressed="false">${e}</button>`).join("")}</div>
-    <p class="small muted" style="margin:10px 0 12px">${S.pub >= 0 ? `They'll get ${S.settings.tokens} skip token${S.settings.tokens === 1 ? "" : "s"}${S.settings.missions ? " and a secret mission" : ""}, and can join on their own phone with code ${esc(S.code)}.` : "Add them now and they're in from the start."}</p>
-    <button class="btn green" id="npadd">Add them</button><button class="btn ghost" id="npx" style="margin:0">Cancel</button></div>`, true);
+  const ov = openOverlay(`<div class="card">${sheetHead("userplus", "Who's joining?")}
+    <input class="input" id="np" maxlength="14" placeholder="Their name" style="margin-top:var(--s2)">
+    <div class="emojigrid" style="margin-top:var(--s3)">${list.map((e) => `<button data-e="${e}" aria-pressed="false">${e}</button>`).join("")}</div>
+    <p class="small muted" style="margin:var(--s3) 0 var(--s4)">${S.pub >= 0 ? `They'll get ${S.settings.tokens} skip token${S.settings.tokens === 1 ? "" : "s"}${S.settings.missions ? " and a secret mission" : ""}, and can join on their own phone with code ${esc(S.code)}.` : "Add them now and they're in from the start."}</p>
+    <button class="btn green" id="npadd">${icon("plus")} Add them</button><button class="btn ghost" id="npx" style="margin:0">Cancel</button></div>`, true);
   ov.querySelectorAll("[data-e]").forEach((b) => (b.onclick = () => { emoji = b.dataset.e === emoji ? null : b.dataset.e; ov.querySelectorAll("[data-e]").forEach((x) => x.setAttribute("aria-pressed", x.dataset.e === emoji)); }));
   ov.querySelector("#npx").onclick = closeOverlay;
   ov.querySelector("#npadd").onclick = async () => {
@@ -611,11 +614,10 @@ function addPlayerSheet() {
 }
 function leaveSheet() {
   const gone = S.players.filter((p) => p.leftPub != null);
-  const ov = openOverlay(`<div class="card"><h3 style="font-size:22px;margin-bottom:6px">🛌 Who's heading home?</h3>
-    <p class="small muted" style="margin:0 0 12px">They'll drop out of catches and challenges. Their card will say when they left.</p>
+  const ov = openOverlay(`<div class="card">${sheetHead("bed", "Who's heading home?", "They'll drop out of catches and challenges. Their card will say when they left.")}
     <div class="faces">${here().map((p) => `<button class="face" data-go="${p.id}">${av(p.n)}${esc(p.n)}</button>`).join("")}</div>
-    ${gone.length ? `<h3 style="font-size:18px;margin:16px 0 8px">Came back?</h3><div class="chips">${gone.map((p) => `<button class="chip" data-back="${p.id}">↩ ${esc(p.n)}</button>`).join("")}</div>` : ""}
-    <button class="btn ghost" id="lx" style="margin:16px 0 0">Close</button></div>`, true);
+    ${gone.length ? `<div class="label field-label">Came back?</div><div class="chips">${gone.map((p) => `<button class="chip" data-back="${p.id}" aria-pressed="false">${icon("undo", 15)} ${esc(p.n)}</button>`).join("")}</div>` : ""}
+    <div class="sheet-acts"><button class="btn ghost" id="lx">Close</button></div></div>`, true);
   ov.querySelector("#lx").onclick = closeOverlay;
   ov.querySelectorAll("[data-go]").forEach((b) => (b.onclick = async () => {
     const p = S.players.find((x) => x.id === b.dataset.go);
@@ -625,10 +627,9 @@ function leaveSheet() {
 }
 function handoverSheet() {
   const onPhones = here().filter((p) => p.claimed);
-  const ov = openOverlay(`<div class="card"><h3 style="font-size:22px;margin-bottom:6px">👑 Hand over hosting</h3>
-    <p class="small muted" style="margin:0 0 12px">Their phone runs the night from now on. Yours goes back to being a normal phone.</p>
-    ${onPhones.length ? `<div class="faces">${onPhones.map((p) => `<button class="face" data-to="${p.id}">${av(p.n)}${esc(p.n)}<small>📱 on their phone</small></button>`).join("")}</div>` : `<p class="small" style="margin:0 0 4px">Nobody's in on their own phone yet.</p>`}
-    <button class="btn blue" id="hqr" style="margin-top:14px">Or let them scan to take over</button>
+  const ov = openOverlay(`<div class="card">${sheetHead("crown", "Hand over hosting", "Their phone runs the night from now on. Yours goes back to being a normal phone.")}
+    ${onPhones.length ? `<div class="faces">${onPhones.map((p) => `<button class="face" data-to="${p.id}">${av(p.n)}${esc(p.n)}<small>${icon("phone")} on their phone</small></button>`).join("")}</div>` : `<p class="small" style="margin:0 0 4px">Nobody's in on their own phone yet.</p>`}
+    <button class="btn blue" id="hqr" style="margin-top:var(--s4)">${icon("qr")} Or let them scan to take over</button>
     <button class="btn ghost" id="hx" style="margin:0">Cancel</button></div>`, true);
   ov.querySelector("#hx").onclick = closeOverlay;
   ov.querySelectorAll("[data-to]").forEach((b) => (b.onclick = () => {
@@ -640,9 +641,9 @@ function handoverSheet() {
     const r = await act(call("host:takeover-code"));
     if (!r) return;
     const link = `${location.origin}/#takeover-${S.code}-${r.token}`;
-    const q = openOverlay(`<div class="card center"><div class="qr" data-link="${esc(link)}">${qrSvg(link)}</div><b class="display" style="font-size:22px">Scan to take over</b>
-      <p class="small" style="margin:4px 0 14px">Works once, for 15 minutes. Whoever opens it runs the night.</p>
-      <button class="btn sm" id="qcopy" style="margin-bottom:10px">Copy link instead</button>
+    const q = openOverlay(`<div class="card invite"><div class="qr" data-link="${esc(link)}">${qrSvg(link)}</div><b class="display">Scan to take over</b>
+      <p class="small">Works once, for 15 minutes. Whoever opens it runs the night.</p>
+      <button class="btn sm" id="qcopy" style="margin-bottom:var(--s2)">${icon("copy")} Copy link instead</button>
       <button class="btn ghost" id="qx" style="margin:0">Close</button></div>`);
     q.querySelector("#qcopy").onclick = () => copyText(link, "Link copied. Send it to them.");
     q.querySelector("#qx").onclick = closeOverlay;
@@ -665,7 +666,7 @@ function openOverlay(html, sheet) {
 function closeOverlay() { if (ovEl) { ovEl.remove(); ovEl = null; } }
 
 function missionCard(title, mission, swapped, onSwap) {
-  const ov = openOverlay(`<div class="card" style="background:var(--purple)"><span class="sticker">🤫 ${esc(title)}</span>
+  const ov = openOverlay(`<div class="card" style="background:var(--purple)"><span class="sticker">${icon("mask")} ${esc(title)}</span>
     <div class="bigmission">${esc(mission)}</div>
     <p class="small" style="margin:0 0 16px">Pull it off before the finale. If someone guesses it first, it fails.</p>
     <button class="btn ink" id="hide">Got it, hide it</button>
@@ -676,10 +677,23 @@ function missionCard(title, mission, swapped, onSwap) {
 }
 
 let endArmed = false;
+// The ⋯ menu: a plain list, grouped. Items: { ic, label, fn, c?: colour for the icon tile, danger?, group? }
 function menuSheet(items) {
-  const ov = openOverlay(`<div class="card">${items.map((it, k) => `<button class="btn ${it.cls || ""}" data-k="${k}">${it.label}</button>`).join("")}<button class="btn ghost" id="close" style="margin:0">Close</button></div>`, true);
+  let last = null;
+  const rows = items.map((it, k) => {
+    const head = it.group && it.group !== last ? `<div class="grp label">${it.group}</div>` : "";
+    last = it.group || last;
+    return `${head}<button class="mi ${it.danger ? "danger" : ""}" data-k="${k}"><span class="ib" style="${it.c ? `--c:var(--${it.c})` : ""}">${icon(it.ic, 19)}</span><span class="lbl">${it.label}</span></button>`;
+  }).join("");
+  const ov = openOverlay(`<div class="card"><div class="menu">${rows}</div><div class="sheet-acts"><button class="btn ghost" id="close">Close</button></div></div>`, true);
   ov.querySelectorAll("[data-k]").forEach((b) => (b.onclick = () => items[+b.dataset.k].fn(b)));
   ov.querySelector("#close").onclick = closeOverlay;
+}
+// Ask twice for anything you can't undo: the row turns pink and says so
+function armRow(b, text) {
+  if (b.dataset.armed) return true;
+  b.dataset.armed = "1"; b.classList.add("armed"); b.querySelector(".lbl").textContent = text;
+  return false;
 }
 
 /* ---------- Plant a surprise ---------- */
@@ -687,14 +701,14 @@ function plantForm(who, onSubmit) {
   let kind = "rule";
   const both = S.settings.challenges !== false; // with challenges off you can only plant a rule
   const ov = openOverlay(`<div class="card" style="background:var(--orange)">
-    <span class="sticker">🎁 Plant a ${both ? "surprise" : "secret rule"}${who ? ` · ${esc(who)}` : ""}</span>
-    ${both ? `<div class="tiles" style="grid-template-columns:1fr 1fr;margin:16px 0 12px">
-      <button class="tile" data-k="rule" aria-pressed="true"><span class="em">📜</span>A rule</button>
-      <button class="tile" data-k="challenge" aria-pressed="false"><span class="em">🎯</span>A challenge</button>
-    </div>` : `<div style="height:14px"></div>`}
+    <span class="sticker">${icon("gift")} Plant a ${both ? "surprise" : "secret rule"}${who ? ` · ${esc(who)}` : ""}</span>
+    ${both ? `<div class="tiles" style="grid-template-columns:1fr 1fr;margin:var(--s4) 0 var(--s3)">
+      <button class="tile" data-k="rule" aria-pressed="true">${icon("rule", 24)}A rule</button>
+      <button class="tile" data-k="challenge" aria-pressed="false">${icon("target", 24)}A challenge</button>
+    </div>` : `<div style="height:var(--s4)"></div>`}
     <textarea class="input" id="ptext" rows="3" maxlength="140" placeholder="e.g. Everyone has to call Cian 'Your Majesty'"></textarea>
-    <p class="small" style="margin:10px 0 14px">It lands on a random pub and pops up mid-pint. The host OKs it without seeing it. Keep it fun, not mean.</p>
-    <button class="btn ink" id="psend">Plant it 🎁</button>
+    <p class="small" style="margin:var(--s3) 0 var(--s4)">It lands on a random pub and pops up mid-pint. The host OKs it without seeing it. Keep it fun, not mean.</p>
+    <button class="btn ink" id="psend">${icon("gift")} Plant it</button>
     <button class="btn ghost" id="pcancel" style="margin:0">Cancel</button></div>`);
   const ph = { rule: "e.g. Everyone has to call Cian 'Your Majesty'", challenge: "e.g. Get the whole pub to sing happy birthday to Niamh" };
   ov.querySelectorAll("[data-k]").forEach((b) => (b.onclick = () => {
@@ -711,15 +725,15 @@ function plantForm(who, onSubmit) {
 }
 // Host phone: hand it to someone to plant theirs in secret
 function hostPlant() {
-  const ov = openOverlay(`<div class="card"><h3 style="font-size:22px;margin-bottom:12px">Who's planting?</h3>
-    <div class="faces">${S.players.map((p) => `<button class="face" data-who="${p.id}">${av(p.n)}${esc(p.n)}</button>`).join("")}</div>
-    <button class="btn ghost" id="wclose" style="margin:14px 0 0">Cancel</button></div>`, true);
+  const ov = openOverlay(`<div class="card">${sheetHead("gift", "Who's planting?")}
+    <div class="faces" style="margin-top:var(--s3)">${S.players.map((p) => `<button class="face" data-who="${p.id}">${av(p.n)}${esc(p.n)}</button>`).join("")}</div>
+    <div class="sheet-acts"><button class="btn ghost" id="wclose">Cancel</button></div></div>`, true);
   ov.querySelector("#wclose").onclick = closeOverlay;
   ov.querySelectorAll("[data-who]").forEach((b) => (b.onclick = () => {
     const p = S.players.find((x) => x.id === b.dataset.who);
     const cov = openOverlay(`<div class="card center" style="background:var(--yellow)">${av(p.n)}
-      <h2 style="margin:12px 0 6px">Only ${esc(p.n)} looks 👀</h2>
-      <p class="small" style="margin:0 0 16px">Host, hand the phone over and look away.</p>
+      <h2 style="margin:var(--s3) 0 6px">Only ${esc(p.n)} looks</h2>
+      <p class="small" style="margin:0 0 var(--s5)">Host, hand the phone over and look away.</p>
       <button class="btn ink" id="go2">I'm ${esc(p.n)}, let me plant</button>
       <button class="btn ghost" id="no2" style="margin:0">Cancel</button></div>`);
     cov.querySelector("#no2").onclick = closeOverlay;
@@ -727,23 +741,23 @@ function hostPlant() {
   }));
 }
 function peekPlant(x) {
-  const ov = openOverlay(`<div class="card center"><div style="font-size:48px">👀</div><h2 style="margin:6px 0">Peek at ${esc(x.byName)}'s ${x.kind}?</h2>
-    <p style="margin:0 0 16px">It won't be a surprise for you anymore.</p>
-    <button class="btn pink" id="pk">Show me</button><button class="btn ghost" id="pkno" style="margin:0">Keep the surprise</button></div>`);
+  const ov = openOverlay(`<div class="card center"><span class="glyph-lg">${icon("eye", 30)}</span><h2 style="margin:var(--s3) 0 6px">Peek at ${esc(x.byName)}'s ${x.kind}?</h2>
+    <p style="margin:0 0 var(--s5)">It won't be a surprise for you anymore.</p>
+    <button class="btn pink" id="pk">${icon("eye")} Show me</button><button class="btn ghost" id="pkno" style="margin:0">Keep the surprise</button></div>`);
   ov.querySelector("#pkno").onclick = closeOverlay;
   ov.querySelector("#pk").onclick = async () => {
     const r = await H("plantPeek", { id: x.id });
-    if (r) openOverlay(`<div class="card" style="background:var(--orange)"><span class="sticker">🎁 ${esc(x.byName)}'s ${x.kind} · Pub ${x.pub + 1}</span><div class="bigmission">${esc(r.text)}</div><button class="btn ink" id="pkok" style="margin:0">Close</button></div>`).querySelector("#pkok").onclick = closeOverlay;
+    if (r) openOverlay(`<div class="card" style="background:var(--orange)"><span class="sticker">${icon("gift")} ${esc(x.byName)}'s ${x.kind} · Pub ${x.pub + 1}</span><div class="bigmission">${esc(r.text)}</div><button class="btn ink" id="pkok" style="margin:0">Close</button></div>`).querySelector("#pkok").onclick = closeOverlay;
   };
 }
 function surprisesCard() {
   const list = S.plants || [], waiting = list.filter((x) => x.status === "pending").length;
   return `<div class="card" style="background:var(--orange)">
-    <div class="row" style="align-items:flex-start"><div><h3 style="font-size:21px">🎁 Planted surprises</h3>
-      <p class="small" style="margin:4px 0 0">Mates plant secret rules and challenges that pop up mid-pint. You OK them without seeing them. ${waiting ? `<b>${waiting} waiting for your OK.</b>` : ""}</p></div></div>
-    ${list.length ? `<div class="card tight" style="margin:12px 0 0;box-shadow:none">${list.map((x) => `<div class="mrow" style="align-items:center">${av(x.byName, true)}<div style="flex:1"><b>${esc(x.byName)}'s ${x.kind}</b><div class="small">Pub ${x.pub + 1}${x.status === "approved" ? " · ✓ OK'd" : ""}</div></div>
-      <div class="plantacts">${x.status === "pending" ? `<button data-ok="${x.id}" aria-label="OK">✓</button><button data-no="${x.id}" aria-label="Bin it">✗</button>` : ""}<button data-peek="${x.id}" aria-label="Peek">👀</button></div></div>`).join("")}</div>` : ""}
-    <button class="btn sm" id="plantit" style="margin-top:12px">+ Plant one on this phone</button>
+    <h3 class="sheet-title">${icon("gift", 22)} Planted surprises</h3>
+    <p class="small" style="margin:0">Mates plant secret rules and challenges that pop up mid-pint. You OK them without seeing them. ${waiting ? `<b>${waiting} waiting for your OK.</b>` : ""}</p>
+    ${list.length ? `<div class="panel" style="margin-top:var(--s4)">${list.map((x) => `<div class="mrow" style="align-items:center">${av(x.byName, true)}<div style="flex:1;min-width:0"><b>${esc(x.byName)}'s ${x.kind}</b><div class="small muted">Pub ${x.pub + 1}${x.status === "approved" ? " · OK'd" : " · needs your OK"}</div></div>
+      <div class="plantacts">${x.status === "pending" ? `<button class="iconbtn flat" data-ok="${x.id}" aria-label="OK" style="background:var(--green)">${icon("check", 18)}</button><button class="iconbtn flat" data-no="${x.id}" aria-label="Bin it">${icon("x", 18)}</button>` : ""}<button class="iconbtn flat" data-peek="${x.id}" aria-label="Peek">${icon("eye", 18)}</button></div></div>`).join("")}</div>` : ""}
+    <button class="btn sm" id="plantit" style="margin-top:var(--s4)">${icon("plus")} Plant one on this phone</button>
   </div>`;
 }
 function wireSurprises() {
@@ -756,10 +770,10 @@ function wireSurprises() {
 function myPlantsBlock() {
   if (ME.role !== "player" || S.pub >= 0) return "";
   const mine = (S.plants || []).filter((x) => x.by === ME.playerId);
-  return `<div class="card" style="background:var(--orange)"><h3 style="font-size:21px">🎁 Plant a surprise</h3>
-    <p class="small" style="margin:4px 0 12px">A secret ${S.settings.challenges !== false ? "rule or challenge" : "rule"} that pops up at a random pub. Up to 2.</p>
-    ${mine.map((x) => `<div class="mrow" style="align-items:center"><div style="flex:1"><b>Your ${x.kind}</b><div class="small">Pub ${x.pub + 1} · ${x.status === "approved" ? "✓ OK'd" : "waiting for the host"}</div></div><button class="linkbtn" data-unplant="${x.id}">remove</button></div>`).join("")}
-    ${mine.length < 2 ? `<button class="btn ink sm" id="myplant" style="margin-top:${mine.length ? 10 : 0}px">🎁 Plant one</button>` : ""}</div>`;
+  return `<div class="card" style="background:var(--orange)"><h3 class="sheet-title">${icon("gift", 22)} Plant a surprise</h3>
+    <p class="small" style="margin:0 0 var(--s4)">A secret ${S.settings.challenges !== false ? "rule or challenge" : "rule"} that pops up at a random pub. Up to 2.</p>
+    ${mine.length ? `<div class="panel" style="margin-bottom:var(--s4)">${mine.map((x) => `<div class="mrow" style="align-items:center"><div style="flex:1"><b>Your ${x.kind}</b><div class="small muted">Pub ${x.pub + 1} · ${x.status === "approved" ? "OK'd" : "waiting for the host"}</div></div><button class="linkbtn" data-unplant="${x.id}">Remove</button></div>`).join("")}</div>` : ""}
+    ${mine.length < 2 ? `<button class="btn ink sm" id="myplant">${icon("gift")} Plant one</button>` : ""}</div>`;
 }
 function wireMyPlants() {
   if ($("myplant")) $("myplant").onclick = () => plantForm(null, (kind, text) => act(call("plant:add", { kind, text })));
@@ -769,16 +783,16 @@ function wireMyPlants() {
 /* ================= HOST: PLAN ================= */
 function planScreen() {
   app.innerHTML = `
-  <button class="back" id="cancel">← Cancel</button>
-  <div class="card center" style="background:var(--blue)">${inviteBlock(inviteLine())}</div>
+  <button class="back" id="cancel">${icon("left", 18)} Cancel</button>
+  <div class="card hero invite">${inviteBlock(inviteLine())}</div>
   <h3 class="h">${S.players.length} in so far</h3>
-  <div class="pics">${S.players.map((p) => `<button class="pic" data-pp="${p.id}">${av(p.n)}<small>${esc(p.n)}</small></button>`).join("")}${S.players.length < MAX_PLAYERS ? `<button class="pic" id="addlate"><span class="av" style="background:var(--white)">＋</span><small>No phone?</small></button>` : ""}</div>
+  <div class="pics">${S.players.map((p) => `<button class="pic" data-pp="${p.id}">${av(p.n)}<small>${esc(p.n)}</small></button>`).join("")}${S.players.length < MAX_PLAYERS ? `<button class="pic" id="addlate"><span class="av add">${icon("plus", 22)}</span><small>No phone?</small></button>` : ""}</div>
   ${writeMissionBlock()}
-  <h2 style="margin-top:22px">Tonight's rules</h2>
-  <p class="muted" style="margin:6px 0 16px">${MODE_LABEL[S.settings.mode]}${S.settings.mode === "hard" ? " · each rule lasts 3 pubs" : ""}. Don't like one? 🎲 it. Nobody will know.</p>
+  <h2 class="section-title" style="margin-top:var(--s8)">Tonight's rules</h2>
+  <p class="sub">${MODE_LABEL[S.settings.mode]}${S.settings.mode === "hard" ? " · each rule lasts 3 pubs" : ""}. Don't like one? Re-roll it. Nobody will know.</p>
   <div class="card">${ruleList(true)}</div>
   ${surprisesCard()}
-  ${bar(S.players.length < 2 ? `<button class="btn big" disabled>Waiting on your mates… any minute now</button>` : `<button class="btn pink big" id="go">Start the night with ${S.players.length} 🍻</button>`)}`;
+  ${bar(S.players.length < 2 ? `<button class="btn big" disabled>Waiting on your mates…</button>` : `<button class="btn pink big" id="go">Start the night with ${S.players.length} ${icon("right")}</button>`)}`;
   wireRuleList();
   $("cancel").onclick = leaveRoom;
   wireCopyInvite(app);
@@ -786,19 +800,19 @@ function planScreen() {
   if ($("addlate")) $("addlate").onclick = addPlayerSheet;
   wireSurprises();
   wireWriteMission();
-  if ($("go")) $("go").onclick = () => lookAfterScreen(() => H("start"), "We're sound. Let's go 🍻");
+  if ($("go")) $("go").onclick = () => lookAfterScreen(() => H("start"), "We're sound. Let's go");
 }
 
 /* ================= HOST: MISSIONS (pass the phone) ================= */
 function missionsHost() {
   const pre = S.pub < 0, left = S.players.filter((p) => !p.missionSeen).length;
   app.innerHTML = `
-  <h2>🤫 Secret missions</h2>
-  <p class="muted" style="margin:6px 0 18px">Everyone's mission is on their own phone. ${S.players.length - left} of ${S.players.length} have looked. Tap your name to see yours.</p>
-  <button class="btn sm blue" id="scan" style="margin-bottom:18px">📱 Show the code again</button>
-  <div class="faces">${S.players.filter((p) => !p.claimed || p.id === ME.playerId).map((p) => `<button class="face" data-id="${p.id}">${av(p.n)}${esc(p.n)}<small>${p.id === ME.playerId ? "that's you" : p.missionSeen ? "✓ seen" : "no phone, tap me"}</small></button>`).join("")}</div>
-  ${pre ? `<div style="height:18px"></div>${surprisesCard()}` : ""}
-  ${bar(`<button class="btn ${pre ? "pink big" : "yellow"}" id="done">${pre ? (left ? `Start the night (${left} still to look)` : "Everyone's seen theirs. Go! 🍻") : "← Back to the pub"}</button>`)}`;
+  <h2 class="title" style="display:flex;align-items:center;gap:10px">${icon("mask", 28)} Secret missions</h2>
+  <p class="sub">Everyone's mission is on their own phone. ${S.players.length - left} of ${S.players.length} have looked. Tap your name to see yours.</p>
+  <button class="btn sm" id="scan" style="margin-bottom:var(--s5);width:auto">${icon("qr")} Show the code again</button>
+  <div class="faces">${S.players.filter((p) => !p.claimed || p.id === ME.playerId).map((p) => `<button class="face" data-id="${p.id}">${av(p.n)}${esc(p.n)}<small>${p.id === ME.playerId ? "that's you" : p.missionSeen ? `${icon("check")} seen` : "no phone, tap me"}</small></button>`).join("")}</div>
+  ${pre ? `<div style="height:var(--s5)"></div>${surprisesCard()}` : ""}
+  ${bar(`<button class="btn ${pre ? "pink" : "yellow"} big" id="done">${pre ? (left ? `Start the night (${left} still to look)` : `Everyone's seen theirs. Go ${icon("right")}`) : `${icon("left")} Back to the pub`}</button>`)}`;
   app.querySelectorAll("[data-id]").forEach((b) => (b.onclick = () => passPhone(b.dataset.id)));
   wireSurprises();
   $("scan").onclick = inviteSheet;
@@ -807,9 +821,9 @@ function missionsHost() {
 function passPhone(id) {
   const p = S.players.find((x) => x.id === id);
   const ov = openOverlay(`<div class="card center" style="background:var(--yellow)">${av(p.n)}
-    <h2 style="margin:12px 0 6px">Only ${esc(p.n)} looks 👀</h2>
-    <p class="small" style="margin:0 0 16px">Everyone else, eyes off the phone.</p>
-    <button class="btn ink" id="show">Show my mission</button>
+    <h2 style="margin:var(--s3) 0 6px">Only ${esc(p.n)} looks</h2>
+    <p class="small" style="margin:0 0 var(--s5)">Everyone else, eyes off the phone.</p>
+    <button class="btn ink" id="show">${icon("eye")} Show my mission</button>
     <button class="btn ghost" id="notme" style="margin:0">Not me</button></div>`);
   ov.querySelector("#notme").onclick = closeOverlay;
   ov.querySelector("#show").onclick = async () => {
@@ -833,11 +847,11 @@ function liveHost() {
   <h3 class="h">The hall of shame</h3>
   ${scores()}
   ${feedLog()}
-  ${last ? "" : `<button class="btn ghost" id="endhere" style="margin-top:18px">${endArmed ? `Tap again to end at ${esc(p.name)}` : `🏁 Calling it? End the night here`}</button>`}
-  ${bar(`<button class="btn yellow big" id="next">${last ? "Finish the night 🎉" : "Next pub →"}</button>`)}`;
+  ${last ? "" : `<button class="btn outline ${endArmed ? "pink" : ""}" id="endhere" style="margin-top:var(--s5)">${icon("flag")} ${endArmed ? `Tap again to end at ${esc(p.name)}` : "Calling it? End the night here"}</button>`}
+  ${bar(`<button class="btn yellow big" id="next">${last ? `Finish the night ${icon("finale")}` : `Next pub ${icon("right")}`}</button>`)}`;
 
   if ($("rename")) $("rename").onclick = () => {
-    $("pn").innerHTML = `<input class="input" id="rn" maxlength="60" value="${p.generic ? "" : esc(p.name)}" placeholder="Pub name"><button class="btn sm ink" id="rns" style="flex:0 0 auto">Save</button>`;
+    $("pn").innerHTML = `<input class="input" id="rn" maxlength="60" value="${p.generic ? "" : esc(p.name)}" placeholder="Pub name"><button class="btn sm ink" id="rns" style="flex:0 0 auto;width:auto;min-height:50px">Save</button>`;
     const inp = $("rn"); inp.focus();
     const save = async () => { const v = inp.value.trim(); inp.blur(); if (v) await H("rename", { i: S.pub, name: v }); render(); };
     $("rns").onclick = save; inp.onkeydown = (e) => { if (e.key === "Enter") save(); };
@@ -857,51 +871,51 @@ function liveHost() {
   $("next").onclick = () => H(last ? "finish" : "next");
   wireMyMission();
   $("menu").onclick = () => menuSheet([
-    { label: "📜 How it works", cls: "", fn: howSheet },
-    { label: `📱 Invite mates (code ${esc(S.code)})`, cls: "blue", fn: inviteSheet },
-    ...(S.players.length < MAX_PLAYERS ? [{ label: "👋 Someone's joined", cls: "green", fn: addPlayerSheet }] : []),
-    { label: "🛌 Someone's heading home", cls: "", fn: leaveSheet },
-    { label: "↩️ Take back a forfeit", cls: "", fn: () => { closeOverlay(); removeCatchSheet(); } },
-    ...(ME.playerId ? [{ label: "💬 Quote of the night", cls: "yellow", fn: () => { closeOverlay(); quoteSheet(); } }] : []),
-    { label: "👑 Hand over hosting", cls: "yellow", fn: handoverSheet },
-    ...(S.settings.missions ? [{ label: "🤫 Peek at a secret mission", cls: "purple", fn: () => { closeOverlay(); H("peekMissions"); } }] : []),
-    { label: "🏁 End the night early", cls: "", fn: (b) => {
+    { group: "The night", ic: "phone", c: "blue", label: `Invite mates · ${esc(S.code)}`, fn: inviteSheet },
+    ...(ME.playerId ? [{ group: "The night", ic: "quote", c: "yellow", label: "Quote of the night", fn: () => { closeOverlay(); quoteSheet(); } }] : []),
+    { group: "The night", ic: "undo", label: "Take back a forfeit", fn: () => { closeOverlay(); removeCatchSheet(); } },
+    ...(S.settings.missions ? [{ group: "The night", ic: "mask", c: "purple", label: "Peek at a secret mission", fn: () => { closeOverlay(); H("peekMissions"); } }] : []),
+    ...(S.players.length < MAX_PLAYERS ? [{ group: "People", ic: "userplus", c: "green", label: "Someone's joined", fn: addPlayerSheet }] : []),
+    { group: "People", ic: "bed", label: "Someone's heading home", fn: leaveSheet },
+    { group: "People", ic: "crown", c: "yellow", label: "Hand over hosting", fn: handoverSheet },
+    { group: "Help", ic: "book", label: "How it works", fn: howSheet },
+    { group: "Help", ic: "heart", label: "Look after each other", fn: () => lookAfterScreen(null, "Back to the night") },
+    { group: "Help", ic: "doc", label: "Terms & privacy", fn: legalSheet },
+    { group: "Help", ic: "flag", danger: true, label: "End the night early", fn: (b) => {
       if (endArmed) { endArmed = false; closeOverlay(); H("finish"); return; }
-      endArmed = true; b.textContent = "Tap again to end it"; b.classList.add("pink");
+      endArmed = true; armRow(b, "Tap again to end it");
       setTimeout(() => { endArmed = false; }, 3000);
     } },
-    { label: "🫂 Look after each other", cls: "", fn: () => lookAfterScreen(null, "Back to the night") },
-    { label: "📄 Terms & privacy", cls: "", fn: legalSheet },
   ]);
 }
 
 /* ================= HOST: REVEAL ================= */
 function revealHost() {
   app.innerHTML = `
-  <h2>🤫 The reveal</h2>
-  <p class="muted" style="margin:6px 0 18px">Results came in during the night. Read them out, fix any that are wrong, then on to the recap.</p>
-  ${S.players.map((p, i) => `<div class="card" style="background:${playerColor(i)}">
-    <div class="row" style="justify-content:flex-start"><span style="flex:0">${av(p.n)}</span><b class="display" style="font-size:22px">${esc(p.n)}</b></div>
-    <p style="font:800 19px/1.3 var(--body);margin:12px 0 0">${esc(p.mission ? p.mission.text : "")}</p>${missionBy(p)}
-    <div class="verdict"><button class="btn yes" data-id="${p.id}" data-r="1" aria-pressed="${p.mission && p.mission.result === true}">✓ Nailed it</button><button class="btn no" data-id="${p.id}" data-r="0" aria-pressed="${p.mission && p.mission.result === false}">✗ Failed</button></div></div>`).join("")}
-  ${bar(`<button class="btn pink big" id="torecap">See the recap →</button>`)}`;
+  <h2 class="title" style="display:flex;align-items:center;gap:10px">${icon("mask", 28)} The reveal</h2>
+  <p class="sub">Results came in during the night. Read them out, fix any that are wrong, then on to the recap.</p>
+  ${S.players.map((p, i) => `<div class="card reveal-card" style="background:${playerColor(i)}">
+    <div class="row" style="justify-content:flex-start;gap:var(--s3)"><span style="flex:0">${av(p.n)}</span><b class="display" style="font-size:var(--t-xl)">${esc(p.n)}</b></div>
+    <p class="mission">${esc(p.mission ? p.mission.text : "")}</p>${missionBy(p)}
+    <div class="verdict"><button class="btn sm yes" data-id="${p.id}" data-r="1" aria-pressed="${p.mission && p.mission.result === true}">${icon("check")} Nailed it</button><button class="btn sm no" data-id="${p.id}" data-r="0" aria-pressed="${p.mission && p.mission.result === false}">${icon("x")} Failed</button></div></div>`).join("")}
+  ${bar(`<button class="btn pink big" id="torecap">See the recap ${icon("right")}</button>`)}`;
   app.querySelectorAll("[data-r]").forEach((b) => (b.onclick = () => H("missionResult", { playerId: b.dataset.id, result: b.dataset.r === "1" })));
   $("torecap").onclick = () => H("revealDone");
 }
 
-const missionBy = (p) => p.mission && (p.mission.byName || p.mission.busted) ? `<p class="small" style="margin:6px 0 0">${p.mission.byName ? `Set by ${esc(p.mission.byName)}` : ""}${p.mission.busted ? `${p.mission.byName ? " · " : ""}🚨 busted by ${esc(p.mission.bustedBy)}` : ""}</p>` : "";
+const missionBy = (p) => p.mission && (p.mission.byName || p.mission.busted) ? `<p class="small" style="margin:6px 0 0">${p.mission.byName ? `Set by ${esc(p.mission.byName)}` : ""}${p.mission.busted ? `${p.mission.byName ? " · " : ""}${icon("siren", 14)} busted by ${esc(p.mission.bustedBy)}` : ""}</p>` : "";
 
 /* ================= GUESTS ================= */
 function claimScreen() {
   const names = S.phase === "recap" ? S.players : S.players.filter((p) => !p.claimed);
   app.innerHTML = `
-  <button class="back" id="leave">← Leave</button>
-  <h2>${S.phase === "recap" ? "Which one are you?" : "What's your name?"}</h2>
-  ${S.phase === "recap" ? `<p class="muted" style="margin:6px 0 18px">Room ${esc(S.code)}. The night's over. Pick your name to see your card first.</p>` : `<p class="muted" style="margin:6px 0 0">Room ${esc(S.code)}. Type your name and you're in.</p>`}
+  <button class="back" id="leave">${icon("left", 18)} Leave</button>
+  <h2 class="title">${S.phase === "recap" ? "Which one are you?" : "What's your name?"}</h2>
+  ${S.phase === "recap" ? `<p class="sub">Room ${esc(S.code)}. The night's over. Pick your name to see your card first.</p>` : `<p class="sub" style="margin-bottom:var(--s4)">Room ${esc(S.code)}. Type your name and you're in.</p>`}
   ${selfJoinBlock()}
-  ${names.length ? `${S.phase === "recap" ? "" : `<h3 class="h" style="margin-top:18px">Or did the host add you?</h3>`}
+  ${names.length ? `${S.phase === "recap" ? "" : `<h3 class="h">Or did the host add you?</h3>`}
   <div class="faces">${names.map((p) => `<button class="face" data-id="${p.id}" ${p.claimed ? "disabled" : ""}>${av(p.n)}${esc(p.n)}<small>${p.claimed ? "taken" : ""}</small></button>`).join("")}</div>` : ""}
-  <p class="center" style="margin-top:20px"><button class="linkbtn" id="watch">${S.phase === "recap" ? "Just show me the recap" : "Just here to watch"}</button></p>`;
+  <p class="center" style="margin-top:var(--s6)"><button class="linkbtn" id="watch">${S.phase === "recap" ? "Just show me the recap" : "Just here to watch"}</button></p>`;
   $("leave").onclick = leaveRoom;
   $("watch").onclick = () => { watchOnly = true; render(); };
   if ($("selfgo")) {
@@ -924,14 +938,14 @@ function claimScreen() {
 
 function selfJoinBlock() {
   if (!canSelfJoin()) return "";
-  return `<div class="card" style="background:var(--green);margin-top:16px"><div class="row"><input class="input" id="selfname" maxlength="14" placeholder="Your name" autocomplete="off" style="flex:1;min-width:0"><button class="btn sm ink" id="selfgo" style="flex:0 0 auto;width:auto;margin:0">I'm in</button></div></div>`;
+  return `<div class="card hero" style="background:var(--green)"><div class="joinbox"><input class="input" id="selfname" maxlength="14" placeholder="Your name" autocomplete="off"><button class="btn ink" id="selfgo">I'm in</button></div></div>`;
 }
 
 function myMissionButton(big) {
   if (!S.settings.missions || !ME.playerId) return "";
   const me = S.players.find((p) => p.id === ME.playerId);
-  const label = me && me.missionDone === true ? "✅ Mission done. Legend." : me && me.missionDone === false ? "🚨 Busted. Tragic." : "🤫 My secret mission";
-  return `<button class="btn purple ${big ? "big" : ""}" id="mymission">${label}</button>`;
+  const label = me && me.missionDone === true ? `${icon("check")} Mission done. Legend.` : me && me.missionDone === false ? `${icon("siren")} Busted. Tragic.` : `${icon("mask")} My secret mission`;
+  return `<button class="btn purple ${big ? "big" : "slim"}" id="mymission" style="${big ? "" : "margin-bottom:var(--s4)"}">${label}</button>`;
 }
 function wireMyMission() {
   const b = $("mymission");
@@ -940,18 +954,18 @@ function wireMyMission() {
 // Your mission, plus the one you wrote for someone else
 function missionSheet(m) {
   const live = S.phase === "live";
-  const status = m.result === true ? `<p style="margin:0 0 14px"><b>✅ Done.</b> You handed out a forfeit. Unreal.</p>`
-    : m.result === false ? `<p style="margin:0 0 14px"><b>🚨 Busted.</b> Should've been sneakier.</p>` : "";
-  const wrote = !m.wrote ? "" : `<div class="card tight" style="margin:16px 0 0;box-shadow:none;background:var(--white)">
-    <div class="label" style="margin-bottom:6px">The one you wrote</div><b>${esc(m.wrote)}</b>
+  const status = m.result === true ? `<p style="margin:0 0 var(--s4)"><b>${icon("check")} Done.</b> You handed out a forfeit. Unreal.</p>`
+    : m.result === false ? `<p style="margin:0 0 var(--s4)"><b>${icon("siren")} Busted.</b> Should've been sneakier.</p>` : "";
+  const wrote = !m.wrote ? "" : `<div class="panel" style="margin-top:var(--s5)">
+    <div class="label" style="margin-bottom:6px">${icon("pen", 13)} The one you wrote</div><b>${esc(m.wrote)}</b>
     <p class="small" style="margin:8px 0 0">${m.wroteLive ? `Someone's got it. Catch them at it and they get a forfeit. Wrong guess and you get one. ${m.bustsLeft} guess${m.bustsLeft === 1 ? "" : "es"} left.`
       : m.wroteDone === true ? "They pulled it off. You've been played." : m.wroteDone === false ? "Busted. Justice." : "It got swapped out. Coward."}</p>
-    ${live && m.wroteLive && m.bustsLeft > 0 ? `<button class="btn pink sm" id="bust" style="margin:10px 0 0">🚨 Caught someone doing mine</button>` : ""}</div>`;
-  const ov = openOverlay(`<div class="card" style="background:var(--purple)"><span class="sticker">🤫 Your mission</span>
+    ${live && m.wroteLive && m.bustsLeft > 0 ? `<button class="btn pink sm" id="bust" style="margin:var(--s3) 0 0">${icon("siren")} Caught someone doing mine</button>` : ""}</div>`;
+  const ov = openOverlay(`<div class="card" style="background:var(--purple)"><span class="sticker">${icon("mask")} Your mission</span>
     <div class="bigmission">${esc(m.mission || "")}</div>
-    ${m.written ? `<p class="small" style="margin:0 0 10px">Written by someone here 👀 They're watching.</p>` : ""}
-    ${status || `<p class="small" style="margin:0 0 16px">Pull it off and you hand someone a forfeit. Get caught by whoever wrote it and you take one.</p>`}
-    ${live && m.result === null ? `<button class="btn yellow" id="did">🎉 I pulled it off</button>` : ""}
+    ${m.written ? `<p class="small" style="margin:0 0 var(--s2)">${icon("eye", 15)} Written by someone here. They're watching.</p>` : ""}
+    ${status || `<p class="small" style="margin:0 0 var(--s4)">Pull it off and you hand someone a forfeit. Get caught by whoever wrote it and you take one.</p>`}
+    ${live && m.result === null ? `<button class="btn yellow" id="did">${icon("finale")} I pulled it off</button>` : ""}
     <button class="btn ink" id="hide">Hide it</button>
     ${!m.swapped && m.result === null ? `<button class="btn ghost" id="swap" style="margin:0">Impossible? Swap it (once)</button>` : ""}
     ${wrote}</div>`);
@@ -959,11 +973,11 @@ function missionSheet(m) {
   const sw = ov.querySelector("#swap");
   if (sw) sw.onclick = async () => { const r = await act(call("mission:swap")); if (r) missionSheet(r); };
   const did = ov.querySelector("#did");
-  if (did) did.onclick = () => pickPerson("Who gets your forfeit? 😈", here().filter((p) => p.id !== ME.playerId), async (id) => {
+  if (did) did.onclick = () => pickPerson("Who gets your forfeit?", here().filter((p) => p.id !== ME.playerId), async (id) => {
     if (await act(call("mission:done", { giveTo: id }))) { vibrate(); toast("Mission done 🎉"); }
   });
   const bust = ov.querySelector("#bust");
-  if (bust) bust.onclick = () => pickPerson("Who was doing your mission? 🚨", here().filter((p) => p.id !== ME.playerId), async (id) => {
+  if (bust) bust.onclick = () => pickPerson("Who was doing your mission?", here().filter((p) => p.id !== ME.playerId), async (id) => {
     const r = await act(call("mission:bust", { playerId: id }));
     if (r) { vibrate(); toast(r.right ? "Busted them 🚨" : "Wrong. Forfeit for you 🙈"); }
   });
@@ -973,10 +987,10 @@ function writeMissionBlock() {
   if (!S.settings.missions || !ME.playerId || S.phase !== "plan") return "";
   const me = S.players.find((p) => p.id === ME.playerId), n = S.players.length, w = S.writers || 0;
   const small = n < 5;
-  return `<div class="card" style="background:var(--purple)"><h3 style="font-size:21px">🤫 Write a secret mission</h3>
-    <p class="small" style="margin:4px 0 12px">${small ? "Once there's 5 of you, the missions you write get shuffled round the group. Nobody gets their own." : "They get shuffled round the group. Nobody gets their own, and you can bust whoever gets yours."} ${w} of ${n} written.</p>
-    ${me && me.wrote && !writingAgain ? `<div class="row"><b style="flex:1">✓ Yours is in. Someone's in trouble.</b><button class="btn sm" id="rewrite" style="flex:0 0 auto;width:auto;margin:0">Rewrite</button></div>`
-      : `<textarea class="input" id="wm" maxlength="140" rows="2" placeholder="Get the barman to call you 'boss'"></textarea><button class="btn ink sm" id="wmsave" style="margin-top:10px">Save it</button>`}</div>`;
+  return `<div class="card" style="background:var(--purple)"><h3 class="sheet-title">${icon("mask", 22)} Write a secret mission</h3>
+    <p class="small" style="margin:0 0 var(--s4)">${small ? "Once there's 5 of you, the missions you write get shuffled round the group. Nobody gets their own." : "They get shuffled round the group. Nobody gets their own, and you can bust whoever gets yours."} ${w} of ${n} written.</p>
+    ${me && me.wrote && !writingAgain ? `<div class="panel row" style="gap:var(--s3)"><span class="grow" style="display:flex;gap:8px;align-items:center;font-weight:700">${icon("check")} Yours is in. Someone's in trouble.</span><button class="btn sm fit" id="rewrite">Rewrite</button></div>`
+      : `<textarea class="input" id="wm" maxlength="140" rows="2" placeholder="Get the barman to call you 'boss'"></textarea><button class="btn ink sm" id="wmsave" style="margin-top:var(--s3)">Save it</button>`}</div>`;
 }
 let writingAgain = false;
 function wireWriteMission() {
@@ -989,10 +1003,10 @@ function wireWriteMission() {
 }
 // Pick someone from a list (searchable when there's loads of you)
 function pickPerson(title, list, onPick) {
-  const ov = openOverlay(`<div class="card"><h3 style="font-size:22px;margin-bottom:12px">${title}</h3>
-    ${list.length > 12 ? `<input class="input" id="ppq" maxlength="14" placeholder="Search names" autocomplete="off" style="margin-bottom:12px">` : ""}
-    <div class="faces">${list.map((x) => `<button class="face" data-pp="${x.id}" data-name="${esc(x.n.toLowerCase())}">${av(x.n)}${esc(x.n)}</button>`).join("")}</div>
-    <button class="btn ghost" id="ppx" style="margin:16px 0 0">Cancel</button></div>`, true);
+  const ov = openOverlay(`<div class="card">${sheetHead(null, title)}
+    ${list.length > 12 ? `<input class="input" id="ppq" maxlength="14" placeholder="Search names" autocomplete="off" style="margin:var(--s2) 0 var(--s3)">` : ""}
+    <div class="faces" style="margin-top:var(--s3)">${list.map((x) => `<button class="face" data-pp="${x.id}" data-name="${esc(x.n.toLowerCase())}">${av(x.n)}${esc(x.n)}</button>`).join("")}</div>
+    <div class="sheet-acts"><button class="btn ghost" id="ppx">Cancel</button></div></div>`, true);
   ov.querySelector("#ppx").onclick = closeOverlay;
   const q = ov.querySelector("#ppq");
   if (q) q.oninput = (e) => { const v = e.target.value.trim().toLowerCase(); ov.querySelectorAll("[data-pp]").forEach((b) => { b.style.display = b.dataset.name.includes(v) ? "" : "none"; }); };
@@ -1001,12 +1015,11 @@ function pickPerson(title, list, onPick) {
 // Quote of the night: anyone can add one, the host can bin the messers
 function quoteSheet() {
   const qs = S.quotes || [];
-  const ov = openOverlay(`<div class="card" style="background:var(--yellow)"><h3 style="font-size:22px;margin-bottom:6px">💬 Quote of the night</h3>
-    <p class="small" style="margin:0 0 12px">Someone said something they'll regret? Get it on the recap.</p>
+  const ov = openOverlay(`<div class="card">${sheetHead("quote", "Quote of the night", "Someone said something they'll regret? Get it on the recap.")}
     <input class="input" id="qt" maxlength="120" placeholder="I'm not even drunk, I'm just Irish">
-    <button class="btn ink" id="qsave" style="margin-top:10px">Put it on the recap</button>
-    ${qs.length ? `<div style="margin-top:14px">${qs.map((q) => `<div class="row" style="margin-bottom:8px"><span style="flex:1;min-width:0">“${esc(q.text)}”<br><small class="muted">added by ${esc(q.byName)}</small></span>${isHost() ? `<button class="btn sm" data-rq="${q.id}" style="flex:0 0 auto;width:auto;margin:0">Bin it</button>` : ""}</div>`).join("")}</div>` : ""}
-    <button class="btn ghost" id="qx" style="margin:12px 0 0">Close</button></div>`, true);
+    <button class="btn yellow" id="qsave" style="margin-top:var(--s3)">Put it on the recap</button>
+    ${qs.length ? `<div class="label field-label" style="margin-top:var(--s2)">On the recap so far</div><div>${qs.map((q) => `<div class="mrow" style="align-items:center"><span style="flex:1;min-width:0"><b style="font-family:var(--body);font-size:16px">“${esc(q.text)}”</b><br><small class="muted">added by ${esc(q.byName)}</small></span>${isHost() ? `<button class="btn sm" data-rq="${q.id}" style="flex:0 0 auto;width:auto">Bin it</button>` : ""}</div>`).join("")}</div>` : ""}
+    <div class="sheet-acts"><button class="btn ghost" id="qx">Close</button></div></div>`, true);
   ov.querySelector("#qx").onclick = closeOverlay;
   ov.querySelector("#qsave").onclick = async () => {
     const text = ov.querySelector("#qt").value.trim(); if (!text) { toast("Type what they said"); return; }
@@ -1018,37 +1031,38 @@ function wireGuest() {
   wireMyMission();
   const m = $("menu");
   if (m) m.onclick = () => menuSheet([
-    ...(ME.role === "watcher" && (S.players.some((p) => !p.claimed) || canSelfJoin()) ? [{ label: "🙋 Join in", cls: "yellow", fn: () => { closeOverlay(); watchOnly = false; render(); } }] : []),
-    ...(ME.role === "player" ? [{ label: "🖼 Change my picture", cls: "green", fn: () => { closeOverlay(); editMyPicture(); } }] : []),
+    ...(ME.role === "watcher" && (S.players.some((p) => !p.claimed) || canSelfJoin()) ? [{ group: "You", ic: "userplus", c: "yellow", label: "Join in", fn: () => { closeOverlay(); watchOnly = false; render(); } }] : []),
+    ...(ME.role === "player" ? [{ group: "You", ic: "image", c: "green", label: "Change my picture", fn: () => { closeOverlay(); editMyPicture(); } }] : []),
+    ...(S.phase === "live" && ME.playerId ? [{ group: "You", ic: "quote", c: "yellow", label: "Quote of the night", fn: () => { closeOverlay(); quoteSheet(); } }] : []),
     ...(ME.role === "player" && S.phase === "live" ? (() => {
       const me = S.players.find((p) => p.id === ME.playerId);
       if (!me) return [];
-      if (me.leftPub != null) return [{ label: "🎉 I'm back!", cls: "yellow", fn: () => { closeOverlay(); act(call("player:back")); } }];
-      return [{ label: "🛌 I'm heading home", cls: "", fn: (b) => {
-        if (b.dataset.armed) { closeOverlay(); act(call("player:leave")).then((r) => r && toast("Get home safe 🛌")); return; }
-        b.dataset.armed = "1"; b.textContent = "Tap again: I'm heading home"; b.classList.add("pink");
+      if (me.leftPub != null) return [{ group: "You", ic: "finale", c: "yellow", label: "I'm back!", fn: () => { closeOverlay(); act(call("player:back")); } }];
+      return [{ group: "You", ic: "bed", label: "I'm heading home", fn: (b) => {
+        if (!armRow(b, "Tap again: I'm heading home")) return;
+        closeOverlay(); act(call("player:leave")).then((r) => r && toast("Get home safe 🛌"));
       } }];
     })() : []),
-    ...(S.phase !== "recap" ? [{ label: "📜 How it works", cls: "", fn: howSheet }] : []),
-    ...(S.phase === "live" && ME.playerId ? [{ label: "💬 Quote of the night", cls: "yellow", fn: () => { closeOverlay(); quoteSheet(); } }] : []),
-    ...(S.phase === "live" ? [{ label: "🫂 Look after each other", cls: "", fn: () => lookAfterScreen(null, "Back to the night") }] : []),
-    { label: "📄 Terms & privacy", cls: "", fn: legalSheet },
-    { label: "👋 Leave room", cls: "", fn: leaveRoom },
+    ...(S.phase !== "recap" ? [{ group: "Help", ic: "book", label: "How it works", fn: howSheet }] : []),
+    ...(S.phase === "live" ? [{ group: "Help", ic: "heart", label: "Look after each other", fn: () => lookAfterScreen(null, "Back to the night") }] : []),
+    { group: "Help", ic: "doc", label: "Terms & privacy", fn: legalSheet },
+    { group: "Help", ic: "leave", label: "Leave room", fn: leaveRoom },
   ]);
 }
 
 function waitScreen() {
   const me = ME.playerId && S.players.find((p) => p.id === ME.playerId);
   app.innerHTML = `${topBar()}
-  <div class="card center" style="background:var(--green)">
-    <div style="font-size:54px">🍻</div>
-    <h2 style="margin:6px 0">${me ? `You're in, ${esc(me.n)}!` : "You're in!"}</h2>
+  <div class="card hero center" style="background:var(--green)">
+    <span class="glyph-lg">${icon("check", 32)}</span>
+    <h2 style="margin:var(--s3) 0 6px">${me ? `You're in, ${esc(me.n)}!` : "You're in!"}</h2>
     <p style="margin:0">The host is picking tonight's rules. Get a round in, this updates by itself.</p>
   </div>
-  ${me ? `<button class="btn yellow" id="mypic">${av(me.n, true)} Pick your emoji or photo</button>` : ""}
+  ${me ? `<button class="btn" id="mypic">${av(me.n, true)} Pick your emoji or photo</button>` : ""}
   ${writeMissionBlock()}
   ${myPlantsBlock()}
-  <div class="faces">${S.players.map((p) => `<div class="face">${av(p.n)}${esc(p.n)}<small>${p.claimed ? "📱 here" : ""}</small></div>`).join("")}</div>`;
+  <h3 class="h">${S.players.length} in so far</h3>
+  <div class="faces">${S.players.map((p) => `<div class="face">${av(p.n)}${esc(p.n)}<small>${p.claimed ? `${icon("phone")} here` : ""}</small></div>`).join("")}</div>`;
   if ($("mypic")) $("mypic").onclick = editMyPicture;
   wireWriteMission();
   wireMyPlants();
@@ -1057,13 +1071,13 @@ function waitScreen() {
 
 function guestLive() {
   if (S.pub < 0) {
-    app.innerHTML = `${topBar()}<div class="card center" style="background:var(--purple)"><div style="font-size:54px">🤫</div><h2 style="margin:6px 0">Missions time</h2><p style="margin:0 0 16px">The night starts once everyone's seen theirs.</p>${myMissionButton(true)}</div>${myPlantsBlock()}`;
+    app.innerHTML = `${topBar()}<div class="card hero center" style="background:var(--purple)"><span class="glyph-lg">${icon("mask", 32)}</span><h2 style="margin:var(--s3) 0 6px">Missions time</h2><p style="margin:0 0 var(--s5)">The night starts once everyone's seen theirs.</p>${myMissionButton(true)}</div>${myPlantsBlock()}`;
     wireMyPlants(); wireGuest(); return;
   }
   const p = S.plan[S.pub];
   const meGone = ME.playerId && S.players.find((x) => x.id === ME.playerId && x.leftPub != null);
   app.innerHTML = `${topBar()}
-  ${meGone ? `<div class="card center" style="background:var(--blue)"><b class="display" style="font-size:20px">🛌 You headed home after pub ${meGone.leftPub + 1}</b><p class="small" style="margin:4px 0 12px">Get home safe. You can still follow along, and you're on the recap.</p><button class="btn sm" id="imback">🎉 Actually, I'm back</button></div>` : ""}
+  ${meGone ? `<div class="card" style="background:var(--blue)"><h3 class="sheet-title">${icon("bed", 22)} You headed home after pub ${meGone.leftPub + 1}</h3><p class="small" style="margin:0 0 var(--s4)">Get home safe. You can still follow along, and you're on the recap.</p><button class="btn sm" id="imback">Actually, I'm back</button></div>` : ""}
   ${myMissionButton()}
   ${pubCard(false)}
   ${forfeitCards(false)}
@@ -1077,15 +1091,15 @@ function guestLive() {
   ${feedLog()}`;
   if ($("imback")) $("imback").onclick = () => act(call("player:back"));
   app.querySelectorAll("[data-f]").forEach((b) => (b.onclick = () => act(call("player:forfeit", { id: +b.dataset.id, action: b.dataset.f }))));
-  wireCaught(async (playerId) => { if (await act(call("player:caught", { playerId }))) { vibrate(); toast("Reported 🫵"); } });
+  wireCaught(async (playerId) => { if (await act(call("player:caught", { playerId }))) { vibrate(); toast("Reported"); } });
   wireGuest();
 }
 
 function revealGuest() {
   app.innerHTML = `${topBar()}
-  <h2>🤫 The reveal</h2><p class="muted" style="margin:6px 0 18px">Who pulled it off, who got busted, who never even tried.</p>
-  ${S.players.map((p, i) => `<div class="card" style="background:${playerColor(i)}"><div class="row" style="justify-content:flex-start"><span style="flex:0">${av(p.n)}</span><b class="display" style="font-size:20px">${esc(p.n)}</b><span style="flex:0;font-size:26px">${p.mission && p.mission.result === true ? "✅" : p.mission && p.mission.result === false ? "❌" : "⏳"}</span></div>
-    <p style="font:800 17px/1.3 var(--body);margin:10px 0 0">${esc(p.mission ? p.mission.text : "")}</p>${missionBy(p)}</div>`).join("")}`;
+  <h2 class="title" style="display:flex;align-items:center;gap:10px">${icon("mask", 28)} The reveal</h2><p class="sub">Who pulled it off, who got busted, who never even tried.</p>
+  ${S.players.map((p, i) => `<div class="card reveal-card" style="background:${playerColor(i)}"><div class="row" style="justify-content:flex-start;gap:var(--s3)"><span style="flex:0">${av(p.n)}</span><b class="display grow" style="font-size:var(--t-xl)">${esc(p.n)}</b><span class="verdict-ic" style="flex:0">${p.mission && p.mission.result === true ? icon("check", 22) : p.mission && p.mission.result === false ? icon("x", 22) : icon("hourglass", 20)}</span></div>
+    <p class="mission">${esc(p.mission ? p.mission.text : "")}</p>${missionBy(p)}</div>`).join("")}`;
   wireGuest();
 }
 
@@ -1098,9 +1112,9 @@ function tickExpiry() {
     const el = $("expiry");
     if (!el || !S || !S.expiresAt) { clearInterval(expiryTimer); return; }
     const ms = S.expiresAt - Date.now();
-    if (ms <= 0) { el.innerHTML = "🕒 This recap has been deleted. Hope you saved your images!"; clearInterval(expiryTimer); return; }
+    if (ms <= 0) { el.innerHTML = `${icon("clock", 16)} This recap has been deleted. Hope you saved your images!`; clearInterval(expiryTimer); return; }
     const h = Math.floor(ms / 3600000), m = Math.floor((ms % 3600000) / 60000), sec = Math.floor((ms % 60000) / 1000);
-    el.innerHTML = `🕒 Deleted in <b>${h ? `${h}h ${String(m).padStart(2, "0")}m` : `${m}m ${String(sec).padStart(2, "0")}s`}</b> · mates can still join with code <b>${esc(S.code)}</b>`;
+    el.innerHTML = `${icon("clock", 16)} <span>Deleted in <b>${h ? `${h}h ${String(m).padStart(2, "0")}m` : `${m}m ${String(sec).padStart(2, "0")}s`}</b> · mates can still join with code <b>${esc(S.code)}</b></span>`;
   };
   draw();
   expiryTimer = setInterval(draw, 1000);
@@ -1111,23 +1125,23 @@ function recapScreen() {
   const photos = Object.fromEntries(S.players.map((p) => [p.id, getPhoto(S.code, p.id)]).filter(([, u]) => u));
   const key = JSON.stringify([S.code, hideNames, S.players.map((p) => [p.forf, p.skips, p.chall, p.emoji, p.mission && p.mission.result, (photos[p.id] || "").length]), (S.plants || []).length, S.players.map((p) => [p.joinedPub, p.leftPub]), (S.quotes || []).map((q) => q.id), (S.catches || []).length, S.settings.crew]);
   app.innerHTML = `
-  <div class="center" style="padding:4px 0 14px"><h2>${st.visited >= 12 ? "You made it! 🏆" : `${st.visited} pubs! 🍻`}</h2>
-    ${st.visited < 12 && st.lastPub ? `<p class="muted" style="margin:6px 0 0">Called it at ${esc(st.lastPub)}. Still counts.</p>` : ""}
-    <p class="muted" style="margin:6px 0 0">${duration(st.out)} out · ${st.forfeits} forfeit${st.forfeits === 1 ? "" : "s"} · swipe through your night</p></div>
+  <div class="recap-head"><h2>${st.visited >= 12 ? `You made it! ${icon("trophy", 30)}` : `${st.visited} pubs!`}</h2>
+    ${st.visited < 12 && st.lastPub ? `<p>Called it at ${esc(st.lastPub)}. Still counts.</p>` : ""}
+    <p>${duration(st.out)} out · ${st.forfeits} forfeit${st.forfeits === 1 ? "" : "s"} · swipe through your night</p></div>
   ${S.expiresAt ? `<div class="expiry" id="expiry"></div>` : ""}
   <div class="slides" id="slides"><div class="slide loading">Making your recap…</div></div>
   <div class="sdots" id="sdots"></div>
-  <p class="center display" id="slabel" style="font-size:18px;margin:4px 0 14px"></p>
-  <button class="btn pink big" id="download" hidden>⬇️ Download this one</button>
+  <p class="slabel" id="slabel"></p>
+  <button class="btn pink big" id="download" hidden>${icon("download")} Download this one</button>
   <div class="row" id="morebtns">
-    <button class="btn sm" id="downloadall" hidden>Download all</button>
-    ${navigator.share ? `<button class="btn sm" id="share">Share</button>` : ""}
+    <button class="btn sm" id="downloadall" hidden>${icon("images")} Download all</button>
+    ${navigator.share ? `<button class="btn sm" id="share">${icon("share")} Share</button>` : ""}
   </div>
   <h3 class="h">Everyone's title</h3>
-  <div class="card">${S.players.map((p) => `<div class="mrow">${av(p.n, true)}<div><b>${esc(displayName(S, p.n, hideNames))}</b><div class="small">${tt[p.id].em} ${esc(tt[p.id].t)}${comingsAndGoings(S, p) ? ` · ${esc(comingsAndGoings(S, p))}` : ""}</div></div></div>`).join("")}</div>
-  <div class="card tight"><div class="toggle"><span><b>Hide names</b><small>Shows Player 1, 2, 3… on the images</small></span><button class="switch" id="hide" aria-pressed="${hideNames}"></button></div></div>
-  ${ME.playerId ? `<button class="btn yellow" id="addquote">💬 ${(S.quotes || []).length ? "Add another quote" : "Add the quote of the night"}</button>` : ""}
-  <button class="btn ghost" id="copyr">Copy as text</button>
+  <div class="card">${S.players.map((p) => `<div class="mrow" style="align-items:center">${av(p.n)}<div style="min-width:0"><b>${esc(displayName(S, p.n, hideNames))}</b><div class="small muted">${tt[p.id].em} ${esc(tt[p.id].t)}${comingsAndGoings(S, p) ? ` · ${esc(comingsAndGoings(S, p))}` : ""}</div></div></div>`).join("")}</div>
+  <div class="card flat tight"><div class="toggle"><span class="tx">${icon("eye", 22)}<span><b>Hide names</b><small>Shows Player 1, 2, 3… on the images</small></span></span><button class="switch" id="hide" aria-pressed="${hideNames}"></button></div></div>
+  ${ME.playerId ? `<button class="btn yellow" id="addquote">${icon("quote")} ${(S.quotes || []).length ? "Add another quote" : "Add the quote of the night"}</button>` : ""}
+  <button class="btn outline" id="copyr">${icon("copy")} Copy as text</button>
   ${bar(`<button class="btn yellow big" id="again">${isHost() ? "Start another night" : "Done 👋"}</button>`)}`;
 
   tickExpiry();
