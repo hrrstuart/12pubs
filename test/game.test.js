@@ -579,3 +579,15 @@ test("profile pictures: every drawing is a valid, self-contained picture with a 
   const s = createRoomState("E", { players: [{ n: "Old", emoji: "🦄" }] });
   assert.equal(s.players[0].emoji, null, "old emoji aren't accepted any more");
 });
+
+test("state of you: a drawing for every pub, getting worse, safe to embed", async () => {
+  const { pubSvg, pubUrl, PUB_LOOK } = await import("../public/js/pubs.js");
+  assert.equal(PUB_LOOK.length, 12);
+  const all = Array.from({ length: 12 }, (_, i) => pubSvg(i, "#ff8a3d"));
+  assert.equal(new Set(all).size, 12, "every pub looks different");
+  for (let i = 0; i < 12; i++) {
+    assert.ok(all[i].startsWith("<svg") && !/href=|<script|<image/i.test(all[i]));
+    assert.ok(!/'/.test(pubUrl(i, "#ff8a3d")));
+  }
+  assert.ok(all[3].includes("H2O") && all[11].includes(">12<"), "water at the water stop, a medal at the finale");
+});

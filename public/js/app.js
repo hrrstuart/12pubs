@@ -8,6 +8,7 @@ import { getPhoto, setPhoto, removePhoto, prunePhotos, fileToAvatar } from "./ph
 import { icon } from "./icons.js";
 import { sampleNight, SAMPLE_SLIDES } from "./sample.js";
 import { AVATARS, isAvatar, avatarUrl } from "./avatars.js";
+import { pubUrl, PUB_LOOK } from "./pubs.js";
 
 // Change this before launch: shown on the terms & privacy page
 const CONTACT_EMAIL = "hello@12pubs.ie";
@@ -23,6 +24,9 @@ const SPECIAL = {
 const spTag = (type, size = 15) => `${icon(SPECIAL[type].ic, size)} ${SPECIAL[type].tag}`;
 // The picture grid: every drawing with its label. `pressed` is the one picked now.
 const avatarGrid = (pressed) => `<div class="avgrid">${AVATARS.map((a) => `<button data-e="${a.id}" aria-pressed="${a.id === pressed}"><img src="${avatarUrl(a.id)}" alt="" loading="lazy"><span>${esc(a.label)}</span></button>`).join("")}</div>`;
+// The state-of-you drawing for pub i, as a little circle (with the pub number on it, unless big)
+const pubFace = (i, type, cls = "") => `<span class="pubface ${cls}" style="background-image:url('${pubUrl(i, pubColor(i, type))}')" title="${esc(PUB_LOOK[i] || "")}">${cls.includes("big") ? "" : `<b>${i + 1}</b>`}</span>`;
+const stopType = (i) => STOP_TAG[i] || "rule";
 // Inline style for something showing a picture: a photo, a drawing, or nothing
 const picStyle = (bg, url) => `background-color:${bg};${url ? `background-image:url('${url}')` : ""}`;
 const STOP_TAG = { 3: "water", 7: "food", 11: "finale" };
@@ -421,13 +425,13 @@ function setupScreen() {
   const step = (n, t) => `<div class="step"><span class="num">${n}</span><h3>${t}</h3></div>`;
   let pubs = "";
   if (d.pubMode === "go") pubs = `<p class="muted small" style="margin:var(--s4) 0 0">Pubs start as "Pub 1", "Pub 2"… Name each one as you walk in. Works anywhere.</p>`;
-  if (d.pubMode === "type") pubs = `<div class="typed" style="margin-top:var(--s4)">${d.typed.map((v, i) => `<label><span class="n">${i + 1}</span><input class="input" data-ty="${i}" maxlength="60" value="${esc(v)}" placeholder="${i === 0 ? "The Crane Bar" : "Pub " + (i + 1)}">${STOP_TAG[i] ? `<span class="tag">${icon(SPECIAL[STOP_TAG[i]].ic, 13)} ${STOP_TAG[i]}</span>` : ""}</label>`).join("")}</div>`;
+  if (d.pubMode === "type") pubs = `<div class="typed" style="margin-top:var(--s4)">${d.typed.map((v, i) => `<label>${pubFace(i, stopType(i), "sm")}<input class="input" data-ty="${i}" maxlength="60" value="${esc(v)}" placeholder="${i === 0 ? "The Crane Bar" : "Pub " + (i + 1)}">${STOP_TAG[i] ? `<span class="tag">${icon(SPECIAL[STOP_TAG[i]].ic, 13)} ${STOP_TAG[i]}</span>` : ""}</label>`).join("")}</div>`;
   if (d.pubMode === "dublin") {
     const starts = META ? META.starts : { trinity: "Trinity Front Gate" };
     if (!d.route) { pubs = `<p class="muted" style="margin-top:12px">Finding a route…</p>`; loadRoute(); }
     else pubs = `<select class="input" id="startsel" style="margin-top:var(--s4)">${Object.entries(starts).map(([k, v]) => `<option value="${k}" ${k === d.start ? "selected" : ""}>Start: ${esc(v)}</option>`).join("")}</select>
       <p class="small" style="margin:10px 0 0"><b>~${d.route.km} km</b> · about <b>${d.route.mins} min</b> walking</p>
-      <ol class="routelist">${d.route.route.map((p, i) => `<li><b>${i + 1}</b>${esc(p.name)}<small>${esc(p.street)}</small></li>`).join("")}</ol>
+      <ol class="routelist">${d.route.route.map((p, i) => `<li>${pubFace(i, stopType(i), "sm")}${esc(p.name)}<small>${esc(p.street)}</small></li>`).join("")}</ol>
       <div class="row" style="margin-top:var(--s4)"><button class="btn sm" id="reshuffle">${icon("shuffle")} New route</button><a class="btn sm" href="${mapsDir(d.route.start, d.route.route.slice(0, 6))}" target="_blank" rel="noopener">${icon("map")} 1–6</a><a class="btn sm" href="${mapsDir(d.route.route[5], d.route.route.slice(6))}" target="_blank" rel="noopener">${icon("map")} 7–12</a></div>`;
   }
   app.innerHTML = `
@@ -524,7 +528,7 @@ function ruleList(editable) {
   return `<ul class="plan">${S.plan.map((p, i) => {
     const sp = p.type !== "rule";
     const gifts = (S.plants || []).filter((x) => x.pub === i).map((x) => `<span class="gift">${icon("gift", 12)} ${esc(x.byName)}'s ${x.kind}${x.status === "pending" ? " · needs OK" : ""}</span>`).join("");
-    return `<li><span class="n" style="--c:${pubColor(i, p.type)}">${i + 1}</span><div class="body"><b>${esc(p.name)}</b><div class="r" id="pr${i}">${sp ? `<span class="muted">${spTag(p.type)}</span>` : esc(p.rule.text)}</div>${gifts}</div>
+    return `<li>${pubFace(i, p.type)}<div class="body"><b>${esc(p.name)}</b><div class="r" id="pr${i}">${sp ? `<span class="muted">${spTag(p.type)}</span>` : esc(p.rule.text)}</div>${gifts}</div>
       ${editable && !sp ? `<div class="acts"><button class="iconbtn flat" data-rr="${i}" aria-label="New rule">${icon("dice", 19)}</button><button class="iconbtn flat" data-ed="${i}" aria-label="Edit">${icon("pencil", 18)}</button></div>` : ""}</li>`;
   }).join("")}</ul>`;
 }
@@ -560,8 +564,8 @@ function pubCard(editable) {
       ${stack.length ? `<div class="stack"><b>Still on from before:</b> ${stack.map(esc).join(" · ")}</div>` : ""}`;
   }
   return `<section class="pub" style="--c:${pubColor(i, p.type)}">
-    <div class="pubtop"><span class="sticker">Pub ${i + 1} of 12</span><span class="t">${p.arrivedAt ? `${icon("clock", 15)} ${time(p.arrivedAt)}` : ""}</span></div>
-    <div class="pubname" id="pn"><h1>${esc(p.name)}</h1>${editable ? `<button class="iconbtn flat" id="rename" aria-label="Rename">${icon("pencil", 18)}</button>` : ""}</div>
+    <div class="pubtop"><span class="sticker">Pub ${i + 1} of 12 · ${esc(PUB_LOOK[i] || "")}</span><span class="t">${p.arrivedAt ? `${icon("clock", 15)} ${time(p.arrivedAt)}` : ""}</span></div>
+    <div class="pubname" id="pn">${pubFace(i, p.type, "big")}<h1>${esc(p.name)}</h1>${editable ? `<button class="iconbtn flat" id="rename" aria-label="Rename">${icon("pencil", 18)}</button>` : ""}</div>
     ${p.generic ? "" : `<a class="maplink" href="${mapsSearch(p)}" target="_blank" rel="noopener">${icon("pin", 15)} ${esc(p.street || "Open in Maps")}</a>`}
     <div class="dots">${S.plan.map((_, j) => `<i class="${j < i ? "on" : j === i ? "now" : ""}"></i>`).join("")}</div>
     ${inner}

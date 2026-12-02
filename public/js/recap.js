@@ -2,6 +2,7 @@
 // Everything here comes from data the game already tracks, so nobody has to do anything extra on the night.
 import { ICON_PATHS } from "./icons.js";
 import { isAvatar, avatarUrl, avatarLabel } from "./avatars.js";
+import { pubUrl } from "./pubs.js";
 export const MODE_LABEL = { chill: "Chill", classic: "Classic", hard: "Savage" };
 
 const PUB_COLORS = ["#ff8a3d", "#6ea8ff", "#ff7eb6", "#4ade80", "#b794f6", "#2dd4bf", "#ff6b6b", "#ffd23f"];
@@ -416,6 +417,9 @@ let FOLIO = "";
 
 // What to draw in someone's circle. Hiding names hides faces too.
 let FACES = {};
+// The state-of-you drawing for each pub on the route slide (loaded in buildSlides)
+let PUBFACES = [];
+const loadImg = (url) => new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = url; });
 const faceOf = (S, p, i, hide) => hide ? { letter: String(i + 1) } : FACES[p.id] ? { img: FACES[p.id] } : p.emoji ? { emoji: p.emoji } : { letter: p.n[0].toUpperCase() };
 
 function slideCover(S, hide) {
@@ -459,8 +463,10 @@ function slideRoute(S) {
     const y = top + i * (rowH + gap), ok = !!p.arrivedAt;
     g.x.globalAlpha = ok ? 1 : 0.35;
     g.box(80, y, 920, rowH, 24, pubColor(i, p.type), 6);
-    g.text(String(i + 1), 128, y + 62, F(700, 40), INK, "center");
-    g.text(g.fit(p.name, F(700, 40), 600), 180, y + 62, F(700, 40));
+    // the state of you at that pub, then the number and name
+    if (PUBFACES[i]) { g.avatar(140, y + rowH / 2, 36, WHITE, { img: PUBFACES[i] }); g.x.lineWidth = 5; }
+    else g.text(String(i + 1), 140, y + 62, F(700, 40), INK, "center");
+    g.text(g.fit(`${i + 1} · ${p.name}`, F(700, 40), 600), 196, y + 62, F(700, 40));
     g.text(ok ? time(p.arrivedAt) : "–", 970, y + 60, B(32), INK, "right");
     g.x.globalAlpha = 1;
   });
@@ -690,6 +696,7 @@ export async function buildSlides(S, hide, myId, photos = {}) {
   const when = S.startAt ? new Date(S.startAt).toLocaleDateString("en-IE", { day: "numeric", month: "short", year: "numeric" }) : "";
   FOLIO = [(S.settings.crew || "").trim(), when].filter(Boolean).join(" · ");
   FACES = {};
+  PUBFACES = await Promise.all(S.plan.map((p, i) => loadImg(pubUrl(i, pubColor(i, p.type)))));
   // a photo on this phone wins; otherwise their drawing
   const pics = { ...Object.fromEntries(S.players.filter((p) => isAvatar(p.emoji)).map((p) => [p.id, avatarUrl(p.emoji)])), ...photos };
   await Promise.all(Object.entries(pics).map(([id, url]) => new Promise((res) => {

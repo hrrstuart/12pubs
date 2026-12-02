@@ -1,9 +1,9 @@
 // Service worker: makes 12 Pubs installable and lets the app shell open on bad pub signal.
 // Network first, so a new deploy shows up straight away; the cache is only a fallback.
 // Live game traffic (/socket.io) and the API never touch the cache.
-const CACHE = "12pubs-v9";
+const CACHE = "12pubs-v10";
 const SHELL = [
-  "/", "/css/styles.css", "/js/app.js", "/js/api.js", "/js/recap.js", "/js/photos.js", "/js/icons.js", "/js/sample.js", "/js/avatars.js", "/vendor/qrcode.mjs", "/manifest.webmanifest",
+  "/", "/css/styles.css", "/js/app.js", "/js/api.js", "/js/recap.js", "/js/photos.js", "/js/icons.js", "/js/sample.js", "/js/avatars.js", "/js/pubs.js", "/vendor/qrcode.mjs", "/manifest.webmanifest",
   "/fonts/fredoka-latin-500-normal.woff2", "/fonts/fredoka-latin-600-normal.woff2", "/fonts/fredoka-latin-700-normal.woff2",
   "/fonts/figtree-latin-500-normal.woff2", "/fonts/figtree-latin-600-normal.woff2", "/fonts/figtree-latin-700-normal.woff2", "/fonts/figtree-latin-800-normal.woff2",
   "/icons/icon-192.png", "/rules",

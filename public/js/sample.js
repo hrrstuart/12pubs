@@ -93,4 +93,4 @@ export function sampleNight() {
 
 // Which slides the home page shows, in order (keys from buildSlides; a player's key is their name
 // lowercased with anything else turned into "-", so Seán is "se-n")
-export const SAMPLE_SLIDES = ["night", "cian", "rules", "awards", "numbers", "missions", "se-n"];
+export const SAMPLE_SLIDES = ["night", "route", "cian", "rules", "awards", "numbers", "missions", "se-n"];
