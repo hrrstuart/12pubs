@@ -312,9 +312,16 @@ const BIG_GROUP = 12; // above this the recap only shows the extremes
 const W = 1080, H = 1920, INK = "#17171a", CREAM = "#fff7e8", WHITE = "#ffffff";
 const F = (w, s, fam = "Fredoka") => `${w} ${s}px ${fam}, "Arial Rounded MT Bold", system-ui, sans-serif`;
 const B = (s, w = 700) => F(w, s, "Figtree"); // body text on the images
+// The handwritten layer: one marker note per slide, like a mate scribbled on it
+const M = (s) => `400 ${s}px "Permanent Marker", "Marker Felt", "Comic Sans MS", cursive`;
+const MARK = "#e0262b";
+// Same scribble and same wonk on every phone, different from night to night
+const hsh = (str) => { let h = 0; for (const c of str) h = (h * 31 + c.codePointAt(0)) >>> 0; return h; };
+const pick = (S, salt, list) => list[hsh(`${S.code || ""}|${salt}`) % list.length];
+const jit = (S, salt, range) => ((hsh(`${S.code || ""}|${salt}`) % 1000) / 1000 * 2 - 1) * range;
 
 export async function loadFonts() {
-  try { await Promise.all(["700 60px Fredoka", "600 30px Fredoka", "700 30px Figtree", "600 30px Figtree"].map((f) => document.fonts.load(f))); } catch { /* system fonts */ }
+  try { await Promise.all(["700 60px Fredoka", "600 30px Fredoka", "700 30px Figtree", "600 30px Figtree", `400 40px "Permanent Marker"`].map((f) => document.fonts.load(f))); } catch { /* system fonts */ }
 }
 
 function canvas(bg) {
@@ -367,6 +374,33 @@ function canvas(bg) {
       x.fillStyle = INK; x.fillRect(0, H - 118, W, 118);
       x.font = F(700, 46); x.fillStyle = "#ffd23f"; x.textAlign = "left"; x.fillText(t, 80, H - 44);
       if (right) { x.font = F(600, 28); x.fillStyle = WHITE; x.textAlign = "right"; x.fillText(g.fit(right, F(600, 28), W - 160 - x.measureText(t).width - 60), W - 80, H - 48); x.textAlign = "left"; }
+    },
+    // A handwritten note. Shrinks to fit maxW rather than running off.
+    note(t, X, Y, size = 50, rot = -0.06, color = MARK, align = "left", maxW = 900) {
+      while (size > 36) { x.font = M(size); if (x.measureText(t).width <= maxW) break; size -= 2; }
+      const lines = g.wrap(t, M(size), maxW, 2);
+      x.save(); x.translate(X, Y); x.rotate(rot); x.font = M(size); x.fillStyle = color; x.textAlign = align;
+      lines.forEach((l, k) => x.fillText(l, 0, k * size * 1.05)); x.restore();
+    },
+    // A hand-drawn arrow from one point to another, with a bit of a bend
+    arrow(x1, y1, x2, y2, color = MARK, bend = 0.25) {
+      const mx = (x1 + x2) / 2 - (y2 - y1) * bend, my = (y1 + y2) / 2 + (x2 - x1) * bend;
+      x.save(); x.strokeStyle = color; x.lineWidth = 6; x.lineCap = "round"; x.lineJoin = "round";
+      x.beginPath(); x.moveTo(x1, y1); x.quadraticCurveTo(mx, my, x2, y2); x.stroke();
+      const a = Math.atan2(y2 - my, x2 - mx);
+      x.beginPath(); x.moveTo(x2 - 26 * Math.cos(a - 0.45), y2 - 26 * Math.sin(a - 0.45)); x.lineTo(x2, y2); x.lineTo(x2 - 26 * Math.cos(a + 0.45), y2 - 26 * Math.sin(a + 0.45)); x.stroke();
+      x.restore();
+    },
+    // Where a pint sat on the page: a faint, uneven ring
+    ring(X, Y, r) {
+      x.save(); x.strokeStyle = "#7a4a1a"; x.lineCap = "round";
+      for (let k = 0; k < 48; k++) {
+        const a0 = (k / 48) * Math.PI * 2, a1 = ((k + 1.2) / 48) * Math.PI * 2;
+        x.globalAlpha = 0.1 + 0.07 * Math.sin(k * 0.7); x.lineWidth = 7 + 5 * Math.sin(k * 0.45);
+        x.beginPath(); x.arc(X, Y, r + 2 * Math.sin(k * 1.3), a0, a1); x.stroke();
+      }
+      x.globalAlpha = 0.07; x.lineWidth = 4; x.beginPath(); x.arc(X + 10, Y + 6, r * 0.96, 0.6, 3.6); x.stroke();
+      x.restore();
     },
     logo(X, Y, s = 1) {
       x.save(); x.translate(X, Y); x.scale(s, s); x.rotate(-0.05);
@@ -445,6 +479,7 @@ function slideCover(S, hide) {
     g.avatar(80 + r + col * gap, 1040 + row * (gap + 10), r, col_, faceOf(S, p, i, hide));
   });
   if (faces < n) g.avatar(80 + r + (faces % perRow) * gap, 1040 + Math.floor(faces / perRow) * (gap + 10), r, WHITE, { letter: `+${n - faces}` });
+  g.note(pick(S, "cover", done ? ["never again.", "never again (until next year)", "same time next year?", "legends, the lot of yous", "the mammy can never see this"] : ["still counts.", "we'll get the rest next year", "a strategic retreat"]), 990, 1424, 46, -0.05, INK, "right", 820);
   g.box(80, 1450, 920, 240, 32, WHITE);
   g.text(duration(st.out), 130, 1570, F(700, 96));
   g.text(`out · ${n} of you · ${MODE_LABEL[S.settings.mode]}`, 132, 1636, B(36, 600));
@@ -452,24 +487,46 @@ function slideCover(S, hide) {
   return g.c;
 }
 
-function slideRoute(S) {
-  const g = canvas(CREAM);
-  g.motif("pin", { alpha: 0.08 });
-  g.sticker("THE ROUTE", 80, 90, INK, WHITE, "pin");
+// The passport: a stamp for every pub you got to, crooked like real ones, with its rule
+const STOP_LINE = { water: "Water stop. Actual water.", food: "Food stop. Soakage.", finale: "The finale. No rules." };
+function slidePassport(S) {
+  const g = canvas(CREAM), x = g.x;
+  g.motif("pin", { alpha: 0.06 });
+  g.sticker("THE PASSPORT", 80, 90, INK, WHITE, "pin");
   const reached = S.plan.filter((p) => p.arrivedAt).length;
-  g.text(reached >= 12 ? "12 pubs." : `${reached} of 12.`, 80, 280, F(700, 110));
-  const top = 350, rowH = 92, gap = 18;
+  g.text(reached >= 12 ? "12 stamps." : `${reached} of 12 stamped.`, 80, 270, F(700, 104));
+  const rb = Object.fromEntries(ruleBreaks(S).map((r) => [r.i, r]));
+  const top = 336, cw = 306, ch = 352, sw = 270, sh = 316;
+  const most = Math.max(0, ...S.plan.map((p) => p.forf || 0));
+  const messy = most >= 3 && S.plan.filter((p) => (p.forf || 0) === most).length === 1 ? S.plan.findIndex((p) => (p.forf || 0) === most) : -1;
+  const at = [];
   S.plan.forEach((p, i) => {
-    const y = top + i * (rowH + gap), ok = !!p.arrivedAt;
-    g.x.globalAlpha = ok ? 1 : 0.35;
-    g.box(80, y, 920, rowH, 24, pubColor(i, p.type), 6);
-    // the state of you at that pub, then the number and name
-    if (PUBFACES[i]) { g.avatar(140, y + rowH / 2, 36, WHITE, { img: PUBFACES[i] }); g.x.lineWidth = 5; }
-    else g.text(String(i + 1), 140, y + 62, F(700, 40), INK, "center");
-    g.text(g.fit(`${i + 1} · ${p.name}`, F(700, 40), 600), 196, y + 62, F(700, 40));
-    g.text(ok ? time(p.arrivedAt) : "–", 970, y + 60, B(32), INK, "right");
-    g.x.globalAlpha = 1;
+    const cx = 80 + cw * (i % 3) + cw / 2 + jit(S, `px${i}`, 10), cy = top + ch * Math.floor(i / 3) + ch / 2 + jit(S, `py${i}`, 8);
+    at[i] = [cx, cy];
+    x.save(); x.translate(cx, cy); x.rotate(jit(S, `pr${i}`, 0.08));
+    if (!p.arrivedAt) {
+      x.setLineDash([14, 12]); x.lineWidth = 4; x.strokeStyle = "#c2b59d"; g.rr(-sw / 2, -sh / 2, sw, sh, 26); x.stroke(); x.setLineDash([]);
+      g.text(`Pub ${i + 1}`, 0, -6, F(700, 40), "#b3a68e", "center");
+      g.note("didn't make it", 0, 50, 34, -0.05, "#b3a68e", "center");
+      x.restore(); return;
+    }
+    g.box(-sw / 2, -sh / 2, sw, sh, 26, pubColor(i, p.type), 7);
+    x.setLineDash([10, 9]); x.lineWidth = 3; x.strokeStyle = "rgba(255,255,255,0.9)"; g.rr(-sw / 2 + 12, -sh / 2 + 12, sw - 24, sh - 24, 18); x.stroke(); x.setLineDash([]);
+    if (PUBFACES[i]) g.avatar(0, -sh / 2 + 76, 54, WHITE, { img: PUBFACES[i] });
+    x.fillStyle = INK; x.beginPath(); x.arc(44, -sh / 2 + 114, 22, 0, 7); x.fill();
+    g.text(String(i + 1), 44, -sh / 2 + 124, F(700, 26), WHITE, "center");
+    let ns = 34; x.font = F(700, ns); while (ns > 24 && x.measureText(p.name).width > sw - 40) { ns -= 2; x.font = F(700, ns); }
+    g.text(g.fit(p.name, F(700, ns), sw - 40), 0, -sh / 2 + 176, F(700, ns), INK, "center");
+    const r = rb[i], when = new Date(p.arrivedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    g.text(g.fit([when, r ? (r.n ? `broken ${r.n}×` : "never broken") : null].filter(Boolean).join(" · "), B(23, 700), sw - 36), 0, -sh / 2 + 210, B(23, 700), INK, "center");
+    const body = p.type === "rule" && p.rule ? `“${p.rule.text}”` : STOP_LINE[p.type] || "";
+    g.wrap(body, B(22, 600), sw - 46, 3).forEach((l, k) => g.text(l, 0, -sh / 2 + 244 + k * 26, B(22, 600), INK, "center"));
+    x.restore();
   });
+  // evidence: a pint ring on one of the stamps, and a note on the messiest pub
+  const ri = hsh(`${S.code || ""}|ring`) % Math.max(1, reached), [rx, ry] = at[ri] || [800, 1500];
+  g.ring(rx + 70, ry + 90, 92);
+  if (messy >= 0) { const [mx, my] = at[messy]; g.note(pick(S, "messy", ["carnage!", "what happened here", "don't ask", "the incident"]), mx, my - sh / 2 - 8, 40, -0.08, MARK, "center", 280); }
   g.footer();
   return g.c;
 }
@@ -483,6 +540,7 @@ function slideRules(S, hide) {
   let size = 96; g.x.font = F(700, size);
   while (size > 60 && g.x.measureText(head).width > 920) { size -= 4; g.x.font = F(700, size); }
   g.text(head, 80, 270, F(700, size));
+  g.note(total >= 15 ? "shocking." : total >= 6 ? "not great, lads" : total ? "nearly saints" : "suspicious.", 1000, 186, 44, -0.08, MARK, "right", 420);
   // Rows fit their text; a long night falls back to equal rows so all nine fit
   const top = 340, gap = 18, avail = H - top - 170;
   const layout = (tall) => {
@@ -517,6 +575,7 @@ function slideNumbers(S) {
   const st = nightStats(S), g = canvas("#6ea8ff");
   g.motif("dice");
   g.sticker("THE NUMBERS", 80, 90, INK, WHITE, "dice");
+  g.ring(930, 250, 96);
   g.text("The damage.", 80, 280, F(700, 110));
   const tiles = [
     [duration(st.out), "out"],
@@ -529,6 +588,7 @@ function slideNumbers(S) {
     g.box(X, Y, 440, 250, 30, WHITE, 0);
     g.text(g.fit(big, F(700, 96), 380), X + 34, Y + 140, F(700, 96));
     g.text(small, X + 36, Y + 200, B(32, 600));
+    if (k === 3) g.note("(give)", X + 400, Y + 118, 44, -0.14, MARK, "right", 200);
   });
   let y = 960;
   const wide = (label, main, sub, maxLines = 2) => {
@@ -565,6 +625,7 @@ function slideAwards(S, hide) {
     let ns = 100; g.x.font = F(700, ns); while (ns > 50 && g.x.measureText(w.n).width > 820) { ns -= 4; g.x.font = F(700, ns); }
     g.text(g.fit(w.n, F(700, ns), 820), 130, Y + 200, F(700, ns));
     g.text(g.fit(w.d, B(34, 600), 820), 130, Y + 262, B(34, 600));
+    if (k === 0 && w.n !== "Nobody") g.note(pick(S, "award", ["no surprise", "a disgrace", "shocking behaviour", "deserved"]), 960, Y + 82, 42, -0.07, INK, "right", 420);
   });
   g.footer();
   return g.c;
@@ -654,6 +715,8 @@ function slidePlayer(S, p, i, hide) {
   const tag = g.fit((S.settings.crew || "MY 12 PUBS").toUpperCase(), F(700, 30), 420);
   g.x.font = F(700, 30); g.sticker(tag, W - 80 - (g.x.measureText(tag).width + 44), 108, WHITE, INK);
   g.avatar(W / 2, 470, 150, WHITE, faceOf(S, p, i, hide));
+  const mostF = Math.max(...S.players.map((x) => x.forf));
+  g.note(p.forf === 0 ? "butter wouldn't melt" : p.forf === mostF ? "a menace" : pick(S, `card${p.id}`, ["a legend", "lovely person, terrible influence", "would go again", "never change", "a liability"]), 712, 372, 42, 0.1, INK, "left", 290);
   // a picked drawing gets its name as a badge across the bottom of the circle
   const badge = !hide && isAvatar(p.emoji) ? avatarLabel(p.emoji).toUpperCase() : "";
   if (badge) { g.x.font = F(600, 30); g.sticker(badge, W / 2 - (g.x.measureText(badge).width + 52) / 2, 590, INK, WHITE); }
@@ -704,7 +767,7 @@ export async function buildSlides(S, hide, myId, photos = {}) {
   })));
   const group = [
     { key: "night", label: "The night", draw: () => slideCover(S, hide) },
-    { key: "route", label: "The route", draw: () => slideRoute(S) },
+    { key: "route", label: "The passport", draw: () => slidePassport(S) },
     ...(ruleBreaks(S).length ? [{ key: "rules", label: "The rules", draw: () => slideRules(S, hide) }] : []),
     { key: "numbers", label: "The numbers", draw: () => slideNumbers(S) },
     { key: "awards", label: "The awards", draw: () => slideAwards(S, hide) },
