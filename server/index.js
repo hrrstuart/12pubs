@@ -8,7 +8,7 @@ import { Server } from "socket.io";
 import * as G from "./game.js";
 import { RoomStore } from "./store.js";
 import { Stats, dashboardHtml } from "./stats.js";
-import { rulesPage, robotsTxt, sitemapXml } from "./seo.js";
+import { rulesPage, generatorPage, robotsTxt, sitemapXml } from "./seo.js";
 import { GameError, HOST_ACTIONS, publicState, nextEventAt, revealDue, claimPlayer, selfJoin, reportCatch, ownForfeit, writeMission, missionInfo, missionDone, bustMission, addQuote, myMission, swapMission, setEmoji, addPlant, myPlants, removePlant,
   feed, leavePlayer, comeBack, rotateHost, makeTakeover, useTakeover } from "./room.js";
 
@@ -48,6 +48,14 @@ app.use(express.static(path.join(ROOT, "..", "public"), { maxAge: "10m" }));
 const RULES_HTML = rulesPage();
 app.get("/rules", (_req, res) => res.set("Cache-Control", "public, max-age=3600").type("html").send(RULES_HTML));
 app.get(["/12-pubs-rules", "/12-pubs-of-christmas-rules"], (_req, res) => res.redirect(301, "/rules"));
+// The rules generator page: a fresh example every day, cached for the day
+let GEN = { day: "", html: "" };
+app.get("/rules-generator", (_req, res) => {
+  const day = new Date().toISOString().slice(0, 10);
+  if (GEN.day !== day) GEN = { day, html: generatorPage(day) };
+  res.set("Cache-Control", "public, max-age=3600").type("html").send(GEN.html);
+});
+app.get(["/12-pubs-rules-generator", "/rules-card", "/generator"], (_req, res) => res.redirect(301, "/rules-generator"));
 app.get("/robots.txt", (_req, res) => res.type("text/plain").send(robotsTxt()));
 app.get("/sitemap.xml", (_req, res) => res.type("application/xml").send(sitemapXml()));
 

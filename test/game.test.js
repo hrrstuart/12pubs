@@ -599,3 +599,17 @@ test("rules card: every rule is available with the game's weights, and the serve
   for (const r of rules) assert.ok(r.text && r.int >= 1 && r.int <= 3);
   for (const mode of Object.keys(weights)) assert.ok(rules.filter((r) => weights[mode][r.int] > 0).length >= 12, `${mode} has enough rules for a card`);
 });
+
+test("seo: the rules generator page is real text with a fresh example every day", async () => {
+  const { generatorPage, sitemapXml } = await import("../server/seo.js");
+  const a = generatorPage("2026-12-05"), b = generatorPage("2026-12-06");
+  assert.ok(a.includes("<h1>12 Pubs Rules Generator</h1>"));
+  assert.ok(a.includes('<link rel="canonical" href="https://12pubs.ie/rules-generator">'));
+  assert.ok(a.includes('href="/#card"'));
+  assert.equal((a.match(/<li style="background/g) || []).length, 12);
+  assert.ok(a.includes("Water stop") && a.includes("Food stop") && a.includes("The finale"));
+  assert.notEqual(a, b, "a different example each day");
+  assert.equal(a, generatorPage("2026-12-05"), "the same all day");
+  for (const m of a.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/gs)) JSON.parse(m[1]);
+  assert.ok(sitemapXml().includes("<loc>https://12pubs.ie/rules-generator</loc>"));
+});

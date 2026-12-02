@@ -359,7 +359,7 @@ function homeScreen() {
   </div>
   <details class="log" style="margin-top:0"><summary>What's what</summary>${whatsWhat()}<div style="height:var(--s4)"></div></details>
   ${ME && ME.code ? `<p class="center"><button class="linkbtn" id="forget">Forget room ${esc(ME.code)}</button></p>` : ""}
-  <p class="foot seo-link"><a href="/rules">Browse all 200+ rules, challenges & forfeits</a></p>
+  <p class="foot seo-link"><a href="/rules">Browse all 200+ rules, challenges & forfeits</a> · <a href="/rules-generator">12 Pubs rules generator</a></p>
   <p class="foot" style="margin-top:var(--s2)">18+ only · Play it sound · <button class="linkbtn" id="terms">Terms & privacy</button></p>`;
   $("terms").onclick = legalSheet;
   if ($("resume")) { $("resume").onclick = rejoin; $("forget").onclick = leaveRoom; }
@@ -1337,6 +1337,7 @@ const countEvent = (type) => call("stats:event", { type }).catch(() => {});
 getJSON("/api/meta").then((m) => { META = m; if (view === "setup" && !S) render(); }).catch(() => {});
 // Join and take-over links (#join-K7Q2, #takeover-K7Q2-…). Also handled when the app is already open in this tab.
 function handleHash() {
+  if (location.hash === "#card") { history.replaceState(null, "", location.pathname); if (!S) { view = "card"; render(); window.scrollTo(0, 0); } return; }
   const join = (location.hash.match(/^#join-([A-Za-z0-9]{4})$/) || [])[1];
   const take = location.hash.match(/^#takeover-([A-Za-z0-9]{4})-([a-f0-9]{16})$/);
   if (!join && !take) return;

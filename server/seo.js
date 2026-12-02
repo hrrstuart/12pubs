@@ -56,7 +56,7 @@ ${jsonld ? `<script type="application/ld+json">${JSON.stringify(jsonld)}</script
 <div class="topbar"><a class="minilogo" href="/" style="text-decoration:none"><span>12</span>PUBS</a></div>
 ${body}
 <p class="note" style="margin-top:28px">18+ only. Nobody has to drink to play, and soft drinks always count. Look after each other, and never drink and drive. Emergency: 112 or 999.</p>
-<nav style="margin:18px 0 0"><a href="/">Play 12 Pubs</a><a href="/rules">All the rules</a></nav>
+<nav style="margin:18px 0 0"><a href="/">Play 12 Pubs</a><a href="/rules">All the rules</a><a href="/rules-generator">Rules generator</a></nav>
 </main></body></html>`;
 }
 
@@ -74,6 +74,7 @@ export function rulesPage() {
 <h1>12 Pubs of Christmas Rules</h1>
 <p><b>${rules.length} rules, ${chall.length} challenges and ${forf.length} forfeits</b> for your 12 Pubs, sorted from easy to savage. One rule per pub, and whoever breaks it gets a forfeit.</p>
 <a class="btn pink big cta" href="/">Let the app run your 12 Pubs 🍻</a>
+<p>Just want a list for the group chat? <a href="/rules-generator">Roll your rules with the 12 Pubs rules generator</a>.</p>
 
 <h2>How to do the 12 Pubs</h2>
 <ol>
@@ -114,6 +115,70 @@ ${FAQ.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></de
   });
 }
 
+/* ---------- the rules generator page ---------- */
+// A real page for "12 pubs rules generator" searches, with a fresh example set every day and a link into the card maker.
+const seeded = (seed) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+const STOP_LINE = { water: ["Water stop", "Water or a soft drink before anything else."], food: ["Food stop", "Chips, a toastie, anything. Nobody skips."], finale: ["The finale", "No rules. Toast whoever made it."] };
+const ROW_COLORS = ["#ff8a3d", "#6ea8ff", "#ff7eb6", "#9be7ff", "#b794f6", "#2dd4bf", "#ff6b6b", "#ffd23f", "#ff8a3d", "#6ea8ff", "#ff7eb6", "#ff7eb6"];
+export const GEN_FAQ = [
+  ["How do I make rules for the 12 Pubs?", "Roll them. The 12 Pubs rules generator picks a rule for every pub, sorted by how savage you want the night. Change any you don't like, type your own, then download the card or send it straight to the group chat."],
+  ["How many rules do you need for 12 Pubs?", "Nine. Pub 4 is a water stop, pub 8 is a food stop and pub 12 is the finale with no rules, so the other nine pubs each get one rule. The generator sets it up that way for you."],
+  ["Can I write my own 12 Pubs rules?", "Yes. Tap any rule on the card and type over it. Inside jokes make the best rules."],
+  ["How do I share the rules with the group?", "Make the card, then tap Send to the group. It shares a story-sized image to WhatsApp, Instagram or anywhere else, with every pub and its rule on it."],
+  ["Do we need the app on the night?", "No, the card works on its own. But if you tap Run it on the night, the app brings your rules with it, keeps score of who broke what, hands out forfeits and makes a recap to post the next day. It's free and there's nothing to install."],
+  ["Do you have to drink at every pub?", "No. A half, a soft drink or a water all count, and anyone can skip anything."],
+];
+export function generatorPage(day = new Date().toISOString().slice(0, 10)) {
+  const rng = seeded([...day].reduce((a, c) => a * 31 + c.charCodeAt(0), 7));
+  const plan = G.buildPlan({ mode: "classic", cats: G.CATS, challenges: false }, Array.from({ length: 12 }, (_, i) => ({ name: `Pub ${i + 1}` })), rng);
+  const example = plan.map((p, i) => {
+    const [title, line] = p.type === "rule" ? [`Pub ${i + 1}`, p.rule.text] : STOP_LINE[p.type];
+    return `<li style="background:${ROW_COLORS[i]}"><span class="n">${i + 1}</span><span><b>${esc(p.type === "rule" ? line : title)}</b>${p.type === "rule" ? "" : `<br><small>${esc(line)}</small>`}</span></li>`;
+  }).join("");
+  const n = G.RULES.filter(publicOk).length;
+  const body = `
+<style>
+  .gen{list-style:none;padding:0;margin:14px 0 8px;display:grid;gap:8px}
+  .gen li{display:flex;gap:12px;align-items:center;border:var(--b2);border-radius:16px;box-shadow:var(--sh2);padding:10px 14px;margin:0;font-size:16px;line-height:1.3}
+  .gen li:nth-child(odd){transform:rotate(-0.4deg)} .gen li:nth-child(even){transform:rotate(0.4deg)}
+  .gen .n{flex:none;width:30px;height:30px;border-radius:50%;background:var(--ink);color:#fff;font:700 15px/30px var(--display);text-align:center}
+  .gen small{font-weight:500}
+</style>
+<h1>12 Pubs Rules Generator</h1>
+<p>Roll the rules for your <b>12 Pubs of Christmas</b> in ten seconds. A rule for every pub, the water and food stops in the right places, and a card to send to the group chat. Change anything you like, it's your night.</p>
+<a class="btn pink big cta" href="/#card">Make your rules card 🍻</a>
+
+<h2>Today's 12 Pubs rules</h2>
+<p>A fresh set, rolled for ${esc(new Date(day + "T12:00:00Z").toLocaleDateString("en-IE", { weekday: "long", day: "numeric", month: "long" }))}. Don't like one? <a href="/#card">Roll your own</a>.</p>
+<ol class="gen">${example}</ol>
+
+<h2>How the rules card works</h2>
+<ol>
+  <li><b>Pick how savage.</b> Chill is mild and silly, Classic is the proper rules, Savage is hard going.</li>
+  <li><b>Roll.</b> Every pub gets a rule from ${n}+ of them. Roll any single pub again, or the lot.</li>
+  <li><b>Make it yours.</b> Tap a rule to change it. Add your crew's name.</li>
+  <li><b>Send it to the group.</b> You get a story-sized card with every pub and rule on it.</li>
+  <li><b>Optional: run it on the night.</b> The app keeps score, hands out forfeits and makes a recap to post after.</li>
+</ol>
+
+<h2>12 Pubs rules generator FAQ</h2>
+${GEN_FAQ.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join("")}
+
+<p style="margin-top:20px">Want to browse instead? <a href="/rules">See all ${n} rules, plus challenges and forfeits</a>, sorted from easy to savage.</p>
+<a class="btn yellow big cta" href="/#card">Roll your 12 Pubs rules →</a>`;
+  return page({
+    title: "12 Pubs Rules Generator: roll your 12 Pubs of Christmas rules | 12 Pubs",
+    description: "Free 12 Pubs rules generator. Roll a rule for every pub, change any you like, and send the card to the group chat. Water and food stops included.",
+    path: "/rules-generator",
+    body,
+    jsonld: [
+      { "@context": "https://schema.org", "@type": "WebApplication", name: "12 Pubs Rules Generator", url: `${SITE}/rules-generator`, applicationCategory: "EntertainmentApplication",
+        operatingSystem: "Any (web browser)", offers: { "@type": "Offer", price: "0", priceCurrency: "EUR" }, description: "Roll a rule for every pub of your 12 Pubs of Christmas and share the card." },
+      { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: GEN_FAQ.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })) },
+    ],
+  });
+}
+
 export const robotsTxt = () => `User-agent: *
 Allow: /
 Disallow: /stats
@@ -123,7 +188,7 @@ Sitemap: ${SITE}/sitemap.xml
 
 export function sitemapXml() {
   const today = new Date().toISOString().slice(0, 10);
-  const urls = [["/", "1.0"], ["/rules", "0.9"]];
+  const urls = [["/", "1.0"], ["/rules", "0.9"], ["/rules-generator", "0.9"]];
   return `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${urls.map(([u, p]) => `  <url><loc>${SITE}${u}</loc><lastmod>${today}</lastmod><priority>${p}</priority></url>`).join("\n")}
