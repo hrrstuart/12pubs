@@ -21,7 +21,7 @@ test("plan: 12 pubs, stops in the right places, no repeated rules", () => {
     assert.equal(plan[3].type, "water"); assert.equal(plan[7].type, "food"); assert.equal(plan[11].type, "finale");
     const ids = plan.filter((p) => p.rule).map((p) => p.rule.id);
     assert.equal(new Set(ids).size, ids.length);
-    assert.ok(!plan[0].rule.id.startsWith("r042"), "seat swap never at pub 1");
+    assert.ok(!G.RULES.find((r) => r.id === plan[0].rule.id).notFirst, "notFirst rules never at pub 1");
     for (const p of plan) if (p.rule) assert.ok(G.MODES[mode].rw[p.rule.int] > 0, `${mode} picked a rule it shouldn't`);
   }
 });
