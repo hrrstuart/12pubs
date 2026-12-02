@@ -28,9 +28,10 @@ const PEOPLE = [
   { id: "northsider", label: "The Northsider", bg: "#ff8a3d", art: () => halo("#ff8a3d", 30, 34, 26) +
     person({ skin: SKIN.fair, outfit: ["puffer", { c: "#1d1d22" }], eyes: "wink", brows: "flat", mouth: "smirk",
       behind: p("M30 96 C26 64 34 28 60 22 C86 28 94 64 90 96Z", shade("#a9aeb6", -0.2)),
-      face: p("M45.6 73.6 C49 83.6 71 83.6 74.4 73.6 L76.6 86 C68 93 52 93 43.4 86Z", "#3a3a42") + line("M48 84 Q60 89 72 84", 1.4, "#55555e"),
-      top: p("M28 100 C22 70 26 26 60 19 C94 26 98 70 92 100 L80.6 98 C83 78 83 54 79.4 43 C75.6 33 68 28.6 60 28.6 C52 28.6 44.4 33 40.6 43 C37 54 37 78 39.4 98Z", "#a9aeb6") + line("M44 92 C41 76 41 56 44 46", 1.8, shade("#a9aeb6", -0.25)) + line("M76 92 C79 76 79 56 76 46", 1.8, shade("#a9aeb6", -0.25)) +
-        p("M43 42 Q60 33.6 77 42 Q76 47.6 60 45.4 Q44 47.6 43 42Z", INK) + line("M50 23 Q60 19.6 70 23", 2, shade("#a9aeb6", 0.35)),
+      face: p("M45.6 73.6 C49 83.6 71 83.6 74.4 73.6 L76.6 86 C68 93 52 93 43.4 86Z", "#3a3a42") + line("M48 84 Q60 89 72 84", 1.4, "#55555e") +
+        p("M39.6 44 C39.6 31 48.6 24.6 60 24.6 C71.4 24.6 80.4 31 80.4 44 Q60 38.6 39.6 44Z", "#26262c") + line("M60 25 V39", 1.6, "#3c3c44"),
+      top: p("M28 100 C22 70 26 26 60 19 C94 26 98 70 92 100 L80.6 98 C83 78 83 54 79.4 43 C75.6 33 68 28.6 60 28.6 C52 28.6 44.4 33 40.6 43 C37 54 37 78 39.4 98Z", "#a9aeb6") +
+        p("M41.4 42.6 Q60 37 78.6 42.6 Q77.6 47.6 60 45.6 Q42.4 47.6 41.4 42.6Z", INK) + line("M50 23 Q60 19.6 70 23", 2, shade("#a9aeb6", 0.35)),
       front: line("M30 98 L84 124", 4) + p("M74 108 H94 Q97 108 97 111 V121 Q97 124 94 124 H74 Q71 124 71 121 V111 Q71 108 74 108Z", "#2a2a30") + line("M74 113 H94", 1.6, "#55555e") }) },
 
   { id: "gaa", label: "The GAA Lad", bg: "#9be7ff", art: () => halo("#9be7ff", 30, 36, 26) +
@@ -40,7 +41,7 @@ const PEOPLE = [
 
   { id: "rugby", label: "The Rugby Lad", bg: "#2dd4bf", art: () => halo("#2dd4bf", 88, 36, 26) +
     person({ skin: SKIN.olive, outfit: ["hoops", { c: "#e63b2e", c2: "#fff" }], hair: ["short", HAIR.black], eyes: "dot", brows: "flat", mouth: "grin",
-      top: `<circle cx="38.6" cy="57.6" r="5" fill="${SKIN.olive}"/>` + line("M36.6 55.6 q2.4 0.6 1 3 M38.4 59.4 q2 0.4 1 2.4", 1.6) }) },
+      face: line("M36 53.6 q2.6 -0.4 3 2.2 q-2.6 0.6 -2 3.2 q2.6 0.2 2.4 2.8", 1.6, shade(SKIN.olive, -0.4)) }) },
 
   { id: "gymbro", label: "The Gym Bro", bg: "#ff7eb6", art: () => halo("#ff7eb6", 60, 50, 42) +
     person({ skin: SKIN.brown, outfit: ["tank", { c: "#fffdf8" }], hair: ["fade", HAIR.black], hat: ["capback", "#e63b2e"], eyes: "dot", brows: "up", mouth: "grin",
