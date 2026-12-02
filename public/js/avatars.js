@@ -25,12 +25,16 @@ const PEOPLE = [
     person({ skin: SKIN.fair, outfit: ["quarterzip", { c: "#1f3b70", shirt: "#cfe3ff" }], hair: ["quiff", HAIR.chestnut], glasses: "shadesUp", eyes: "smug", brows: "one", mouth: "smirk",
       front: `<g transform="rotate(-8 96 104)">${p("M86 92 H106 L103 118 H89Z", "#fffdf8")}${p("M85 87.6 H107 V93.4 H85Z", "#c98a45")}${word(96, 108, "OAT", 7, INK)}</g>` }) },
 
-  { id: "northsider", label: "The Northsider", bg: "#ff8a3d", art: () => halo("#ff8a3d", 34, 34, 28) +
-    person({ skin: SKIN.fair, outfit: ["trackie", { c: "#a9aeb6" }], hair: ["fade", HAIR.black], eyes: "wink", brows: "flat", mouth: "grin",
-      face: `<circle cx="79.6" cy="64.6" r="1.9" fill="#ffd23f" stroke-width="1.2"/>`, neckwear: line("M50.6 93 Q60 101 69.4 93", 2.2, "#e8c46a") }) },
+  { id: "northsider", label: "The Northsider", bg: "#ff8a3d", art: () => halo("#ff8a3d", 30, 34, 26) +
+    person({ skin: SKIN.fair, outfit: ["puffer", { c: "#1d1d22" }], eyes: "wink", brows: "flat", mouth: "smirk",
+      behind: p("M30 96 C26 64 34 28 60 22 C86 28 94 64 90 96Z", shade("#a9aeb6", -0.2)),
+      face: p("M45.6 73.6 C49 83.6 71 83.6 74.4 73.6 L76.6 86 C68 93 52 93 43.4 86Z", "#3a3a42") + line("M48 84 Q60 89 72 84", 1.4, "#55555e"),
+      top: p("M28 100 C22 70 26 26 60 19 C94 26 98 70 92 100 L80.6 98 C83 78 83 54 79.4 43 C75.6 33 68 28.6 60 28.6 C52 28.6 44.4 33 40.6 43 C37 54 37 78 39.4 98Z", "#a9aeb6") + line("M44 92 C41 76 41 56 44 46", 1.8, shade("#a9aeb6", -0.25)) + line("M76 92 C79 76 79 56 76 46", 1.8, shade("#a9aeb6", -0.25)) +
+        p("M43 42 Q60 33.6 77 42 Q76 47.6 60 45.4 Q44 47.6 43 42Z", INK) + line("M50 23 Q60 19.6 70 23", 2, shade("#a9aeb6", 0.35)),
+      front: line("M30 98 L84 124", 4) + p("M74 108 H94 Q97 108 97 111 V121 Q97 124 94 124 H74 Q71 124 71 121 V111 Q71 108 74 108Z", "#2a2a30") + line("M74 113 H94", 1.6, "#55555e") }) },
 
   { id: "gaa", label: "The GAA Lad", bg: "#9be7ff", art: () => halo("#9be7ff", 30, 36, 26) +
-    person({ skin: SKIN.pale, outfit: ["jersey", { c: "#7a1f3d", c2: "#fff" }], hair: ["crop", HAIR.ginger], back: ["mullet", HAIR.ginger], eyes: "dot", brows: "flat", mouth: "grin", freckles: true, cheeks: 0.4,
+    person({ skin: SKIN.pale, outfit: ["jersey", { c: "#7a1f3d", c2: "#fff" }], hair: ["moptop", HAIR.ginger], eyes: "dot", brows: "flat", mouth: "grin", freckles: true, cheeks: 0.4,
       face: `<ellipse cx="73" cy="70" rx="4.4" ry="2.4" fill="#7a5a3a" opacity="0.55" ${ns}/>`,
       behind: `<g transform="rotate(32 94 70)">${p("M90.6 18 H97.4 V86 H90.6Z", "#e8c48a")}${p("M88 84 C84 104 95 112 104 106 C110 101 106 90 97.4 84Z", "#e8c48a")}${p("M90.6 18 H97.4 V32 H90.6Z", "#e63b2e")}</g>` }) },
 
@@ -52,9 +56,9 @@ const PEOPLE = [
     person({ skin: SKIN.tan, outfit: ["linen", { c: "#f4efe6" }], hair: ["curtains", HAIR.brown], glasses: "shades", mouth: "smile", brows: "up",
       neckwear: [50, 54, 58, 62, 66, 70].map((x, k) => `<circle cx="${x}" cy="${97 + Math.abs(k - 2.5) * -1.2 + 4}" r="1.9" fill="${["#ff7eb6", "#2dd4bf", "#ffd23f"][k % 3]}" stroke-width="1"/>`).join("") }) },
 
-  { id: "oz", label: "Back from Oz", bg: "#2dd4bf", art: () => halo("#2dd4bf", 86, 34, 26) +
-    person({ skin: SKIN.tan, outfit: ["singlet", { c: "#ffd23f" }], hair: ["spiky", HAIR.blond], eyes: "dot", brows: "up", mouth: "laugh",
-      face: p("M57.6 60 Q60 59 62.6 60 L62 66.6 Q60 67.6 58 66.6Z", "#fffdf8", 'stroke-width="1.4"'),
+  { id: "oz", label: "Back from Sydney", bg: "#2dd4bf", art: () => halo("#2dd4bf", 86, 34, 26) +
+    person({ skin: SKIN.tan, outfit: ["singlet", { c: "#ffd23f" }], hair: ["crop", HAIR.blond], back: ["mullet", HAIR.blond], tache: shade(HAIR.blond, -0.18), eyes: "dot", brows: "up", mouth: "grin",
+      face: p("M57.6 60 Q60 59 62.6 60 L62 66.6 Q60 67.6 58 66.6Z", "#fffdf8", 'stroke-width="1.4"') + `<ellipse cx="60" cy="64" rx="5" ry="3" fill="#ff6b6b" opacity="0.25" ${ns}/>`,
       front: `<g transform="rotate(-14 26 104)">${p("M18 94 C14 104 16 116 24 120 C32 116 34 104 30 94Z", "#ff6b6b")}${line("M24 98 V104 M21 100 L24 104 L27 100", 1.8)}</g>` }) },
 
   { id: "influencer", label: "The Influencer", bg: "#ffb0d0", art: () =>
@@ -85,6 +89,20 @@ const PEOPLE = [
     person({ skin: SKIN.fair, outfit: ["waistcoat", { c: "#4a3a5a", shirt: "#fffdf8" }], hair: ["crop", HAIR.auburn], beard: HAIR.auburn, eyes: "happy", brows: "up", mouth: "o",
       front: `<circle cx="96" cy="104" r="17" fill="#f2deb0"/><circle cx="96" cy="104" r="17" fill="none" stroke="#a0673a" stroke-width="2.4"/>${p("M84 92 L108 116", "none", `stroke="${shade("#f2deb0", -0.2)}" stroke-width="1.6"`)}` +
         `<g transform="rotate(-50 86 108)">${p("M84 90 H88 V122 H84Z", "#8a5a2b", 'stroke-width="2"')}<circle cx="86" cy="90" r="3.6" fill="#8a5a2b" stroke-width="2"/><circle cx="86" cy="122" r="3.6" fill="#8a5a2b" stroke-width="2"/></g>` }) },
+
+  { id: "performative", label: "Performative Man", bg: "#b794f6", art: () => halo("#b794f6", 30, 36, 24) +
+    person({ skin: SKIN.fair, outfit: ["cardigan", { c: "#8a6a4a", top: "#efe6d2" }], hair: ["middle", HAIR.brown], glasses: "round", eyes: "look", brows: "worried", mouth: "smile",
+      face: p("M54.6 68.2 Q60 65.6 65.4 68.2 Q60 69.4 54.6 68.2Z", shade(HAIR.brown, -0.1), 'stroke-width="1.4"'),
+      neckwear: line("M40 62 C38 76 46 88 56 100 M80 62 C82 76 74 88 64 100", 1.6, "#fffdf8") + line("M56 100 L60 108 L64 100", 1.6, "#fffdf8") + word(60, 118, "♡", 8, shade("#efe6d2", -0.4)),
+      front: line("M26 92 L44 124", 4, "#d8cdb4") +
+        `<g transform="rotate(8 26 112)">${p("M26 92 H38 V102 H26Z", "#e63b2e", 'stroke-width="2"')}${p("M14 100 H44 L42 126 H16Z", "#efe6d2")}</g>` +
+        `<g transform="rotate(-6 96 104)">${p("M86 88 H106 L103 120 H89Z", "#e9f7e9")}${p("M87.4 96 H104.6 L102.4 118 H89.6Z", "#93c572", ns)}${line("M99 82 L95 110", 2.4, "#2bb24c")}${p("M85 86 H107 V90 H85Z", "#fff")}</g>` }) },
+
+  { id: "seaswim", label: "The Sea Swimmer", bg: "#9be7ff", art: () => halo("#9be7ff", 60, 52, 40) +
+    p("M-4 104 Q8 96 20 104 T44 104 T68 104 T92 104 T116 104 T140 104 V126 H-4Z", "#4a8fcc", 'stroke-width="3"') +
+    person({ skin: SKIN.pale, outfit: ["robe", { c: "#1f3b70" }], hat: ["swimcap", "#ff8a3d"], eyes: "happy", brows: "up", mouth: "none", cheeks: 0.8,
+      face: line("M54.5 71.2 Q60 75.8 65.5 71.2", 3, "#3b82c4") + line("M33 52 L29 50 M33 58 L28 58 M87 52 L91 50 M87 58 L92 58", 1.8),
+      front: `<g transform="rotate(-8 28 106)">${p("M16 124 V112 H30 V124Z", "#1f3b70")}${p("M24 102 V88 Q24 84 27.6 84 Q31 84 31 88 V100 H36 Q40 100 40 104 V114 Q40 118 36 118 H22 Q18 118 18 114 V106 Q18 102 22 102Z", SKIN.pale)}${line("M24 106 H31 M24 110 H31 M24 114 H31", 1.6, shade(SKIN.pale, -0.3))}</g>` }) },
 ];
 
 /* ---------------- the things ---------------- */

@@ -58,6 +58,7 @@ export const MOUTHS = {
   chew: line("M55 72 Q60 74.6 65 72", 2.7),
   wavy: line("M54 72.6 q2 -2.2 4 0 t4 0 t4 0", 2.6),
   wavyopen: p("M54 70.6 q3 -2.4 6 0 q3 2.4 6 0 q-0.6 6.4 -6 6.4 q-5.4 0 -6 -6.4Z", INK),
+  none: "",
   triumph: p("M51.6 69 Q60 82.6 68.4 69Z", INK) + p("M54 69.6 H59 V72 H54Z M61 69.6 H66 V72 H61Z", "#fff", noStroke),
 };
 const cheeks = (o = 0.35) => `<g opacity="${o}" ${noStroke}><ellipse cx="46.6" cy="66.5" rx="4.2" ry="2.7" fill="#ff7272"/><ellipse cx="73.4" cy="66.5" rx="4.2" ry="2.7" fill="#ff7272"/></g>`;
@@ -89,10 +90,16 @@ export const HAIRS = {
   long: (c) => p("M39.6 56 C37.6 35 47.6 26 60 26 C72.4 26 82.4 35 80.4 56 C78 46.6 72.6 40.4 64.6 38.6 C62.6 42.6 59.6 44.4 56.6 45 C51.6 46 44.6 49.6 39.6 56Z", c) + hl("M62 30 Q70 30 75 35", c),
   middle: (c) => p("M39.6 60 C37.6 36 47.6 26 60 26 C72.4 26 82.4 36 80.4 60 C79.4 49 74.4 41.6 66.6 39.6 C63.6 40.6 61.4 43 60 46.6 C58.6 43 56.4 40.6 53.4 39.6 C45.6 41.6 40.6 49 39.6 60Z", c) + hl("M64 30 Q71 31 75 36", c),
 };
+HAIRS.moptop = (c) => // the GAA fringe: a full mop on top, cut straight across the brow, tight sides
+  p("M40.4 52 C40 47 40.6 44 41.6 41.6 L44.6 46 C42.8 48 41.4 50 40.4 52Z M79.6 52 C80 47 79.4 44 78.4 41.6 L75.4 46 C77.2 48 78.6 50 79.6 52Z", shade(c, 0.4), noStroke) +
+  p("M39.6 47 C36.6 30 46.6 20.6 60 20.6 C73.4 20.6 83.4 30 80.4 47 C79 48.4 77.6 48.6 76.2 47.2 L73.4 49.6 L70.4 47 L67 49.8 L63.6 47.2 L60 50 L56.4 47.2 L53 49.8 L49.6 47 L46.6 49.6 L43.8 47.2 C42.4 48.6 41 48.4 39.6 47Z", c) +
+  hl("M47 28 Q55 23.6 64 25", c) + line("M52 34 L50 46 M60 32 V48 M68 34 L70 46", 1.6, shade(c, -0.25));
+
 // pieces that go behind the head
 export const BACKHAIR = {
   long: (c) => p("M37.5 56 C35 34 46 25 60 25 C74 25 85 34 82.5 56 L86 94 C80 99.5 70 97.4 68.6 92 L51.4 92 C50 97.4 40 99.5 34 94Z", shade(c, -0.12)),
-  mullet: (c) => p("M45 70 C42 78 42 87 45.4 95 L55 94 C52.6 88 52 81 52.4 75Z M75 70 C78 78 78 87 74.6 95 L65 94 C67.4 88 68 81 67.6 75Z", c),
+  mullet: (c) => p("M44.6 66 C45 80 42 89 35.6 94.6 C39 99 45 99.4 48.6 97.4 C49 100.6 52.6 101.2 54.4 98.6 C53.4 92 52.8 84 53.2 76Z M75.4 66 C75 80 78 89 84.4 94.6 C81 99 75 99.4 71.4 97.4 C71 100.6 67.4 101.2 65.6 98.6 C66.6 92 67.2 84 66.8 76Z", c) +
+    line("M41 95 Q45.6 92.6 47.6 88 M79 95 Q74.4 92.6 72.4 88", 1.4, shade(c, -0.25)),
   bun: (c) => `<circle cx="60" cy="21" r="8.6" fill="${c}"/>` + line("M55 18 Q60 15 65 18", 1.8, shade(c, 0.3)),
 };
 
@@ -104,6 +111,8 @@ export const HATS = {
     p("M53.6 45.6 C56 39.6 64 39.6 66.4 45.6Z", shade(c, -0.3)) + line("M60 25 V39", 1.8, shade(c, -0.3)),
   beanie: (c) => p("M38.4 50 C37.4 32 47.4 22.6 60 22.6 C72.6 22.6 82.6 32 81.6 50Z", c) + p("M37.6 44.6 H82.4 V52.4 H37.6Z", shade(c, -0.15)) +
     line("M44 45 V52 M50 45 V52 M56 45 V52 M62 45 V52 M68 45 V52 M74 45 V52", 1.6, shade(c, -0.35)) + `<circle cx="60" cy="20.6" r="5.4" fill="${shade(c, 0.4)}"/>`,
+  swimcap: (c) => p("M38.6 50 C37.6 31 47.6 22.6 60 22.6 C72.4 22.6 82.4 31 81.4 50 C70 46.6 50 46.6 38.6 50Z", c) + p("M44 30 Q52 25.6 60 26", "none", `stroke="${shade(c, 0.45)}" stroke-width="2.6"`) +
+    line("M38.8 43.6 Q60 38.6 81.2 43.6", 2.4) + `<ellipse cx="51" cy="41.4" rx="6" ry="4.4" fill="#9be7ff" stroke-width="2.4"/><ellipse cx="69" cy="41.4" rx="6" ry="4.4" fill="#9be7ff" stroke-width="2.4"/>` + line("M57 41.4 H63", 2.2),
   santa: () => p("M40 46 Q46 18 70 16 Q86 16 90 32 L80 36 Q76 26 70 28 Q74 36 80 46Z", "#e63b2e") + `<circle cx="90.4" cy="33.6" r="5.6" fill="#fff"/>` + p("M36.6 41.6 H83.4 Q85.4 41.6 85.4 46.4 Q85.4 51.2 83.4 51.2 H36.6 Q34.6 51.2 34.6 46.4 Q34.6 41.6 36.6 41.6Z", "#fff"),
 };
 export const GLASSES = {
@@ -142,6 +151,11 @@ export const OUTFITS = {
     [114, 120].map((y) => `<circle cx="62.6" cy="${y}" r="1.8" fill="#e8c46a" stroke-width="1.2"/>`).join(""),
   polo: ({ c }) => p(TORSO, c) + p("M48 91.6 L60 99.6 L72 91.6 L73.6 96.6 L60 104.6 L46.4 96.6Z", shade(c, -0.12)) + line("M60 99.6 V110", 2) +
     `<circle cx="60" cy="104.6" r="1.2" fill="${INK}" ${noStroke}/>`,
+  puffer: ({ c = "#1d1d22" }) => p(TORSO_BIG, c) + [102, 113].map((y) => line(`M14 ${y + 8} C30 ${y} 46 ${y - 2} 60 ${y - 2} C74 ${y - 2} 90 ${y} 106 ${y + 8}`, 2, shade(c, 0.28))).join("") +
+    p("M43 80 C45 96 75 96 77 80 L79 96 C70 105 50 105 41 96Z", c) + line("M60 98 V124", 2.2, "#c9ced6") +
+    line("M24 104 Q28 100 34 99 M86 99 Q92 100 96 104 M20 116 Q26 111 32 110", 3, "rgba(255,255,255,0.55)"),
+  robe: ({ c = "#1f3b70", lining = "#e9e2d4" }) => p(TORSO_BIG, c) + p("M38 92 C40 100 48 106 54 124 H66 C72 106 80 100 82 92 C74 96 66 98 60 98 C54 98 46 96 38 92Z", lining) +
+    line("M54 124 C50 110 44 102 38 94 M66 124 C70 110 76 102 82 94", 2.4) + p("M36 86 C40 98 80 98 84 86 L86 94 C76 104 44 104 34 94Z", lining),
   jumper: ({ c = "#e63b2e" }) => p(TORSO, c) + line("M22 113 l6 -6 l6 6 l6 -6 l6 6 l6 -6 l6 6 l6 -6 l6 6 l6 -6 l6 6 l6 -6 l6 6 l6 -6 l6 6", 3, "#fff") + line("M50 92.6 C53.4 99 66.6 99 70 92.6", 2.6),
 };
 
@@ -151,9 +165,11 @@ export const OUTFITS = {
 export function person(o) {
   const s = o.skin;
   let out = o.behind || "";
-  if (o.back) out += BACKHAIR[o.back[0]](o.back[1]);
+  const overShoulders = o.back && o.back[0] === "mullet"; // a mullet lies on the shoulders, so it goes over the top
+  if (o.back && !overShoulders) out += BACKHAIR[o.back[0]](o.back[1]);
   out += neck(s);
   out += OUTFITS[o.outfit[0]]({ skin: s, ...(o.outfit[1] || {}) });
+  if (overShoulders) out += BACKHAIR.mullet(o.back[1]);
   if (o.neckwear) out += o.neckwear;
   let face = ears(s) + head(s);
   if (o.stubble) face += stubble();
