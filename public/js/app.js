@@ -6,6 +6,7 @@ import { buildSlides, titles, recapText, nightStats, duration, MODE_LABEL, displ
 import qrcode from "/vendor/qrcode.mjs";
 import { getPhoto, setPhoto, removePhoto, prunePhotos, fileToAvatar } from "./photos.js";
 import { icon } from "./icons.js";
+import { sampleNight, SAMPLE_SLIDES } from "./sample.js";
 
 // Change this before launch: shown on the terms & privacy page
 const CONTACT_EMAIL = "hello@12pubs.ie";
@@ -335,6 +336,11 @@ function homeScreen() {
     ${[["orange", "rule", "A rule at every pub"], ["coral", "dice", "Forfeits when you break it"], ["blue", "qr", "Everyone joins by QR"], ["purple", "images", "A recap to post"]]
       .map(([c, ic, t]) => `<div class="feat" style="background:var(--${c})"><span class="disc">${icon(ic, 22)}</span><span>${t}</span></div>`).join("")}
   </div>
+  <h2 class="section-title">What you get at the end</h2>
+  <p style="margin:0 0 var(--s4)">The phone keeps score all night, so at the end there's a recap ready to post: the route, every rule and who it got, the awards, and a card for each of you. Here's one from a made-up night.</p>
+  <div class="slides sample" id="sample"><div class="slide loading">Pouring a sample…</div></div>
+  <div class="sdots" id="sampledots"></div>
+  <p class="slabel" id="samplelabel"></p>
   <h2 class="section-title">New to the 12 Pubs?</h2>
   <p style="margin:0 0 var(--s5)">It's an Irish Christmas tradition. You and your mates do 12 pubs in one night, with a daft rule in every pub. Break the rule and you get a forfeit.</p>
   <div class="card">
@@ -358,6 +364,43 @@ function homeScreen() {
   $("start").onclick = () => { view = "setup"; render(); window.scrollTo(0, 0); };
   $("join").onclick = () => joinRoom($("code").value);
   $("code").onkeydown = (e) => { if (e.key === "Enter") joinRoom($("code").value); };
+  sampleStrip();
+}
+
+/* The sample recap on the home page: a made-up night drawn by the real recap code.
+   Drawn once, only when it's about to scroll into view, and shrunk so it's light on memory. */
+let sampleImgs = null, sampleIdx = 0, sampleBusy = false;
+const shrink = (c) => { const s = document.createElement("canvas"); s.width = 720; s.height = 1280; s.getContext("2d").drawImage(c, 0, 0, 720, 1280); return s.toDataURL("image/jpeg", 0.86); };
+function sampleStrip() {
+  if (!$("sample")) return;
+  const show = () => {
+    const box = $("sample"); if (!box || !sampleImgs) return;
+    box.innerHTML = sampleImgs.map((sl, k) => `<div class="slide" data-k="${k}"><span class="sticker light samp">Sample night</span><img src="${sl.url}" alt="Sample recap: ${esc(sl.label)}" loading="lazy"></div>`).join("");
+    $("sampledots").innerHTML = sampleImgs.map((_, k) => `<i class="${k === sampleIdx ? "on" : ""}"></i>`).join("");
+    const setIdx = (k) => { sampleIdx = k; $("samplelabel").textContent = sampleImgs[k].label; $("sampledots").querySelectorAll("i").forEach((d, j) => d.classList.toggle("on", j === k)); };
+    box.onscroll = () => {
+      const mid = box.scrollLeft + box.clientWidth / 2;
+      let best = 0, bd = Infinity;
+      box.querySelectorAll(".slide").forEach((el, k) => { const d = Math.abs(el.offsetLeft + el.offsetWidth / 2 - mid); if (d < bd) { bd = d; best = k; } });
+      if (best !== sampleIdx) setIdx(best);
+    };
+    const el = box.querySelector(`[data-k="${sampleIdx}"]`);
+    if (el) box.scrollLeft = el.offsetLeft - (box.clientWidth - el.offsetWidth) / 2;
+    setIdx(sampleIdx);
+  };
+  if (sampleImgs) return show();
+  const draw = () => {
+    if (sampleBusy || sampleImgs) return;
+    sampleBusy = true;
+    buildSlides(sampleNight(), false, null).then((list) => {
+      sampleImgs = SAMPLE_SLIDES.map((k) => list.find((sl) => sl.key === k)).filter(Boolean).map((sl) => ({ label: sl.label, url: shrink(sl.draw()) }));
+      show();
+    }).catch(() => { const box = $("sample"); if (box) box.innerHTML = ""; }).finally(() => { sampleBusy = false; });
+  };
+  if ("IntersectionObserver" in window) {
+    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); draw(); } }, { rootMargin: "400px 0px" });
+    io.observe($("sample"));
+  } else draw();
 }
 
 /* ================= SETUP (local until "create") ================= */

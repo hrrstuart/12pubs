@@ -471,6 +471,10 @@ details.log summary::-webkit-details-marker { display: none; }
 .recap-head .ic { width: 30px; height: 30px; }
 .recap-head p { margin: var(--s2) 0 0; color: var(--muted); }
 .slabel { text-align: center; font: 700 var(--t-lg) var(--display); margin: 0 0 var(--s4); }
+/* the sample recap on the home page: same strip, labelled so nobody thinks it's their night */
+.slides.sample { padding-top: 14px; }
+.slides.sample .slide { position: relative; }
+.slides.sample .samp { position: absolute; top: -10px; left: 50%; transform: translateX(-50%) rotate(-2deg); z-index: 1; }
 
 /* ---------- profile pictures ---------- */
 .av.photo { background-size: cover; background-position: center; }

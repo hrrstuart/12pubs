@@ -542,3 +542,25 @@ test("recap: drinks are one each per pub you were actually there for", async () 
   P.players[2].leftPub = 2; // left after pub 3
   assert.equal(nightStats(P).drinks, 6 + 6 + 3);
 });
+
+test("home page sample recap: a full, consistent night that shows off every slide", async () => {
+  const { sampleNight, SAMPLE_SLIDES } = await import("../public/js/sample.js");
+  const { nightStats, awards, titles, ruleBreaks, receipts } = await import("../public/js/recap.js");
+  const S = sampleNight();
+  // counts line up with the catches, like a real night
+  for (const p of S.players) assert.equal(p.forf, S.catches.filter((c) => c.playerId === p.id).length);
+  assert.equal(S.plan.reduce((a, p) => a + p.forf, 0), S.catches.length);
+  // nobody gets caught at a pub they weren't at
+  for (const c of S.catches) { const p = S.players.find((x) => x.id === c.playerId); assert.ok(c.pub >= p.joinedPub && (p.leftPub == null || c.pub <= p.leftPub)); }
+  const st = nightStats(S);
+  assert.equal(st.visited, 12);
+  assert.ok(st.peak && st.ruleThatGotYou && st.challenges > 0);
+  assert.equal(ruleBreaks(S).length, 9);
+  assert.equal(awards(S)[0].n, "Cian");
+  const t = titles(S);
+  assert.equal(new Set(Object.values(t).map((x) => x.t)).size, S.players.length); // everyone a different title
+  assert.ok(receipts(S, S.players[2]).some((l) => l.includes("Nemesis")));
+  // every slide the home page asks for exists
+  const keys = ["night", "route", "rules", "numbers", "awards", "missions", "surprises", "quotes", ...S.players.map((p) => p.n.toLowerCase().replace(/[^a-z0-9]+/g, "-"))];
+  for (const k of SAMPLE_SLIDES) assert.ok(keys.includes(k), k);
+});
