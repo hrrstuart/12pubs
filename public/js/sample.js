@@ -20,14 +20,14 @@ const PUBS = [
 const ARRIVE = [0, 28, 55, 81, 102, 134, 165, 190, 232, 265, 294, 330], END = 380;
 
 const PEOPLE = [
-  // id, name, emoji, skips, challenges, joined at pub, left after pub, mission
-  ["p0", "Harry", "🍺", 1, 9, 0, null, ["Get a stranger to call you 'boss'.", true, "Aoife"]],
-  ["p1", "Aoife", "🦊", 0, 9, 0, null, ["Get the whole table singing a carol.", true, "Cian"]],
-  ["p2", "Cian", "😈", 0, 8, 0, null, ["Get someone to buy you crisps without asking.", false, "Niamh", "Niamh"]],
-  ["p3", "Niamh", "💅", 0, 10, 0, null, ["Start a row about whether a hot dog is a sandwich.", true, "Seán"]],
-  ["p4", "Seán", "😇", 0, 9, 0, null, ["Get everyone to raise a glass to your nan.", false, "Harry"]],
-  ["p5", "Orla", "🕺", 1, 6, 0, 8, ["Swap hats with a stranger.", false, "Dara"]],
-  ["p6", "Dara", "🤠", 2, 7, 2, null, ["Convince someone you've been to the North Pole.", true, "Orla"]],
+  // id, name, picture, skips, challenges, joined at pub, left after pub, mission
+  ["p0", "Harry", "southsider", 1, 9, 0, null, ["Get a stranger to call you 'boss'.", true, "Aoife"]],
+  ["p1", "Aoife", "gull", 0, 9, 0, null, ["Get the whole table singing a carol.", true, "Cian"]],
+  ["p2", "Cian", "goat", 0, 8, 0, null, ["Get someone to buy you crisps without asking.", false, "Niamh", "Niamh"]],
+  ["p3", "Niamh", "mammy", 0, 10, 0, null, ["Start a row about whether a hot dog is a sandwich.", true, "Seán"]],
+  ["p4", "Seán", "candle", 0, 9, 0, null, ["Get everyone to raise a glass to your nan.", false, "Harry"]],
+  ["p5", "Orla", "erasmus", 1, 6, 0, 8, ["Swap hats with a stranger.", false, "Dara"]],
+  ["p6", "Dara", "gaa", 2, 7, 2, null, ["Convince someone you've been to the North Pole.", true, "Orla"]],
 ];
 
 // pub, who got caught, who caught them, minutes after arriving

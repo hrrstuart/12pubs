@@ -7,6 +7,7 @@ import qrcode from "/vendor/qrcode.mjs";
 import { getPhoto, setPhoto, removePhoto, prunePhotos, fileToAvatar } from "./photos.js";
 import { icon } from "./icons.js";
 import { sampleNight, SAMPLE_SLIDES } from "./sample.js";
+import { AVATARS, isAvatar, avatarUrl } from "./avatars.js";
 
 // Change this before launch: shown on the terms & privacy page
 const CONTACT_EMAIL = "hello@12pubs.ie";
@@ -20,7 +21,10 @@ const SPECIAL = {
   finale: { ic: "finale", c: "var(--pink)", tag: "The finale", text: "All rules lifted. Toast whoever made it." },
 };
 const spTag = (type, size = 15) => `${icon(SPECIAL[type].ic, size)} ${SPECIAL[type].tag}`;
-const EMOJI_FALLBACK = ["🍺", "🍻", "🥃", "🍷", "🥂", "😎", "🤠", "🥳", "😈", "😇", "🤡", "👻", "👽", "🤖", "💀", "🦄", "🐸", "🐶", "🐱", "🦊", "🐻", "🐼", "🐙", "🦖", "🔥", "⚡", "🌈", "⭐", "💅", "🕺", "💃", "🎸", "⚽", "🏀", "☘️", "🎄"];
+// The picture grid: every drawing with its label. `pressed` is the one picked now.
+const avatarGrid = (pressed) => `<div class="avgrid">${AVATARS.map((a) => `<button data-e="${a.id}" aria-pressed="${a.id === pressed}"><img src="${avatarUrl(a.id)}" alt="" loading="lazy"><span>${esc(a.label)}</span></button>`).join("")}</div>`;
+// Inline style for something showing a picture: a photo, a drawing, or nothing
+const picStyle = (bg, url) => `background-color:${bg};${url ? `background-image:url('${url}')` : ""}`;
 const STOP_TAG = { 3: "water", 7: "food", 11: "finale" };
 
 const app = document.getElementById("app");
@@ -56,22 +60,23 @@ let META = null;            // labels from /api/meta
 let hideNames = false, watchOnly = false, pending = false, logOpen = false;
 
 const pIndex = (n) => S.players.findIndex((p) => p.n === n);
-// Avatar: a photo if one was added on this phone, else their emoji, else their initial
+// Avatar: a photo if one was added on this phone, else their picture, else their initial.
+// (Nights from before the drawings may still have an emoji; that still shows.)
 const av = (n, small) => {
   const i = S ? pIndex(n) : -1, p = i >= 0 ? S.players[i] : null;
   const bg = i >= 0 ? playerColor(i) : "var(--yellow)", cls = `av ${small ? "s" : ""}`;
   const photo = p && getPhoto(S.code, p.id);
-  if (photo) return `<span class="${cls} photo" style="background-color:${bg};background-image:url('${photo}')"></span>`;
-  if (p && p.emoji) return `<span class="${cls} emoji" style="background:${bg}">${p.emoji}</span>`;
+  if (photo) return `<span class="${cls} photo" style="${picStyle(bg, photo)}"></span>`;
+  if (p && isAvatar(p.emoji)) return `<span class="${cls} photo drawn" style="${picStyle(bg, avatarUrl(p.emoji))}"></span>`;
+  if (p && p.emoji) return `<span class="${cls} emoji" style="background:${bg}">${esc(p.emoji)}</span>`;
   return `<span class="${cls}" style="background:${bg}">${n ? esc(n[0].toUpperCase()) : "🍻"}</span>`;
 };
 
-/* ---------- picture picker: emoji (shared with everyone) or a photo (stays on this phone) ---------- */
+/* ---------- picture picker: a drawing (shared with everyone) or a photo (stays on this phone) ---------- */
 function pictureSheet({ title, emoji, photo, note, onEmoji, onPhoto, onRemove }) {
-  const list = (META && META.emojis) || EMOJI_FALLBACK;
   const ov = openOverlay(`<div class="card">
     ${sheetHead(null, esc(title))}
-    <div class="emojigrid" style="margin-top:var(--s3)">${list.map((e) => `<button data-e="${e}" aria-pressed="${e === emoji}">${e}</button>`).join("")}</div>
+    ${avatarGrid(emoji)}
     <label class="btn blue" style="margin:var(--s4) 0 var(--s3)">${icon("camera")} ${photo ? "Change photo" : "Add a photo"}<input type="file" accept="image/*" id="pfile" hidden></label>
     ${photo ? `<button class="btn" id="prm">Remove photo</button>` : ""}
     <p class="small muted" style="margin:0">${note}</p>
@@ -84,8 +89,8 @@ function pictureSheet({ title, emoji, photo, note, onEmoji, onPhoto, onRemove })
   const rm = ov.querySelector("#prm"); if (rm) rm.onclick = () => { closeOverlay(); onRemove(); };
   ov.querySelector("#pclose").onclick = closeOverlay;
 }
-const PHOTO_NOTE_HOST = "Photos stay on this phone and are never uploaded. Mates who join see the emoji.";
-const PHOTO_NOTE_ME = "Your photo stays on your phone and is never uploaded. Everyone else sees your emoji.";
+const PHOTO_NOTE_HOST = "Photos stay on this phone and are never uploaded. Mates who join see the drawing.";
+const PHOTO_NOTE_ME = "Your photo stays on your phone and is never uploaded. Everyone else sees your drawing.";
 function editPlayerPicture(p) { // host, after the room exists
   pictureSheet({ title: `${p.n}'s picture`, emoji: p.emoji, photo: getPhoto(S.code, p.id), note: PHOTO_NOTE_HOST,
     onEmoji: (e) => H("setEmoji", { playerId: p.id, emoji: e }),
@@ -430,8 +435,8 @@ function setupScreen() {
   <h2 class="title" style="margin-bottom:var(--s5)">Right, set it up</h2>
 
   <div class="card">${step(1, "Who's in charge? (God help us)")}
-    <div class="namelist">${d.players.slice(0, 1).map((v, i) => `<div class="namerow"><button class="dot ${d.photos[i] ? "photo" : ""}" data-pic="${i}" aria-label="Pick a picture" style="background-color:${playerColor(i)};${d.photos[i] ? `background-image:url('${d.photos[i]}')` : ""}">${d.photos[i] ? "" : d.emojis[i] || esc((v.trim()[0] || "").toUpperCase()) || "+"}</button><input class="input" data-pl="${i}" maxlength="14" value="${esc(v)}" placeholder="${i === 0 ? "Your name" : "Name"}"></div>`).join("")}</div>
-    <p class="small muted" style="margin:var(--s3) 0 0">Tap the circle to pick an emoji or add a photo. Your mates join with a code on the next screen.</p>
+    <div class="namelist">${d.players.slice(0, 1).map((v, i) => `<div class="namerow"><button class="dot ${d.photos[i] || isAvatar(d.emojis[i]) ? "photo" : ""}" data-pic="${i}" aria-label="Pick a picture" style="${picStyle(playerColor(i), d.photos[i] || (isAvatar(d.emojis[i]) ? avatarUrl(d.emojis[i]) : ""))}">${d.photos[i] || isAvatar(d.emojis[i]) ? "" : esc((v.trim()[0] || "").toUpperCase()) || "+"}</button><input class="input" data-pl="${i}" maxlength="14" value="${esc(v)}" placeholder="${i === 0 ? "Your name" : "Name"}"></div>`).join("")}</div>
+    <p class="small muted" style="margin:var(--s3) 0 0">Tap the circle to pick a picture or add a photo. Your mates join with a code on the next screen.</p>
     <label class="label field-label" for="crew">Name the crew <span class="muted">(optional)</span></label>
     <input class="input" id="crew" maxlength="30" value="${esc(d.crew || "")}" placeholder="Sinéad's 30th, The Accounts Lads…">
   </div>
@@ -465,7 +470,7 @@ function setupScreen() {
   $("back").onclick = () => { view = "home"; render(); };
   app.querySelectorAll("[data-pl]").forEach((i) => (i.oninput = () => {
     const k = +i.dataset.pl; d.players[k] = i.value;
-    if (!d.photos[k] && !d.emojis[k]) i.previousElementSibling.textContent = (i.value.trim()[0] || "+").toUpperCase();
+    if (!d.photos[k] && !isAvatar(d.emojis[k])) i.previousElementSibling.textContent = (i.value.trim()[0] || "+").toUpperCase();
   }));
   $("crew").oninput = (e) => (d.crew = e.target.value);
   app.querySelectorAll("[data-pic]").forEach((b) => (b.onclick = () => {
@@ -641,10 +646,9 @@ function removeCatchSheet() {
 /* ---------- comings and goings (host) ---------- */
 function addPlayerSheet() {
   let emoji = null;
-  const list = (META && META.emojis) || EMOJI_FALLBACK;
   const ov = openOverlay(`<div class="card">${sheetHead("userplus", "Who's joining?")}
     <input class="input" id="np" maxlength="14" placeholder="Their name" style="margin-top:var(--s2)">
-    <div class="emojigrid" style="margin-top:var(--s3)">${list.map((e) => `<button data-e="${e}" aria-pressed="false">${e}</button>`).join("")}</div>
+    ${avatarGrid(null)}
     <p class="small muted" style="margin:var(--s3) 0 var(--s4)">${S.pub >= 0 ? `They'll get ${S.settings.tokens} skip token${S.settings.tokens === 1 ? "" : "s"}${S.settings.missions ? " and a secret mission" : ""}, and can join on their own phone with code ${esc(S.code)}.` : "Add them now and they're in from the start."}</p>
     <button class="btn green" id="npadd">${icon("plus")} Add them</button><button class="btn ghost" id="npx" style="margin:0">Cancel</button></div>`, true);
   ov.querySelectorAll("[data-e]").forEach((b) => (b.onclick = () => { emoji = b.dataset.e === emoji ? null : b.dataset.e; ov.querySelectorAll("[data-e]").forEach((x) => x.setAttribute("aria-pressed", x.dataset.e === emoji)); }));
@@ -1101,7 +1105,7 @@ function waitScreen() {
     <h2 style="margin:var(--s3) 0 6px">${me ? `You're in, ${esc(me.n)}!` : "You're in!"}</h2>
     <p style="margin:0">The host is picking tonight's rules. Get a round in, this updates by itself.</p>
   </div>
-  ${me ? `<button class="btn" id="mypic">${av(me.n, true)} Pick your emoji or photo</button>` : ""}
+  ${me ? `<button class="btn" id="mypic">${av(me.n, true)} Pick your picture or photo</button>` : ""}
   ${writeMissionBlock()}
   ${myPlantsBlock()}
   <h3 class="h">${S.players.length} in so far</h3>

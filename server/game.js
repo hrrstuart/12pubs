@@ -3,6 +3,7 @@
 import challengesJson from "./content/challenges.json" with { type: "json" };
 import missionsJson from "./content/missions.json" with { type: "json" };
 import dublinJson from "./content/dublin.json" with { type: "json" };
+import { AVATARS } from "../public/js/avatars.js";
 
 const CONTENT = challengesJson.items;
 export const RULES = CONTENT.filter((x) => x.kind === "rule");
@@ -21,8 +22,9 @@ export const MODES = {
   hard:    { label: "Savage",  rw: { 1: 0, 2: 2, 3: 4 }, cw: { 1: 1, 2: 2, 3: 3 }, fw: { 1: 1, 2: 3, 3: 3 }, arrive: 0.75, drop: 0.6 },
 };
 
-// Profile emoji people can pick. Only these are accepted, so nothing odd gets broadcast.
-export const EMOJIS = ["🍺", "🍻", "🥃", "🍷", "🥂", "😎", "🤠", "🥳", "😈", "😇", "🤡", "👻", "👽", "🤖", "💀", "🦄", "🐸", "🐶", "🐱", "🦊", "🐻", "🐼", "🐙", "🦖", "🔥", "⚡", "🌈", "⭐", "💅", "🕺", "💃", "🎸", "⚽", "🏀", "☘️", "🎄"];
+// Profile pictures people can pick (the drawings in public/js/avatars.js). Only these ids are accepted,
+// so nothing odd gets broadcast. The field is still called `emoji` so older nights keep working.
+export const EMOJIS = AVATARS.map((a) => a.id);
 
 export const COLORS = ["#a8322d", "#3b7d6b", "#5b5fb0", "#b0702e", "#7a4f9a", "#2f7fa0", "#9a4f6b", "#6b8a2e", "#c0603a", "#4f6b9a", "#8a6a1c", "#3a8a7a"];
 

@@ -127,13 +127,13 @@ test("recap: everyone gets a title, and they're varied", async () => {
   assert.equal(nightStats(S).out, 3600000);
 });
 
-test("profile emoji: set at creation, changeable, only from the list", () => {
-  const s = createRoomState("E", { players: [{ n: "Harry", emoji: "🦄" }, { n: "Aoife", emoji: "<script>" }, "Cian"] });
-  assert.equal(s.players[0].emoji, "🦄");
+test("profile pictures: set at creation, changeable, only from the list", () => {
+  const s = createRoomState("E", { players: [{ n: "Harry", emoji: "goat" }, { n: "Aoife", emoji: "<script>" }, "Cian"] });
+  assert.equal(s.players[0].emoji, "goat");
   assert.equal(s.players[1].emoji, null);
-  assert.equal(publicState(s).players[0].emoji, "🦄");
-  H.setEmoji(s, { playerId: "p2", emoji: "☘️" });
-  assert.equal(s.players[2].emoji, "☘️");
+  assert.equal(publicState(s).players[0].emoji, "goat");
+  H.setEmoji(s, { playerId: "p2", emoji: "spicebag" });
+  assert.equal(s.players[2].emoji, "spicebag");
   assert.throws(() => H.setEmoji(s, { playerId: "p2", emoji: "nope" }), /list/);
 });
 
@@ -255,7 +255,7 @@ test("recap stays up for 24 hours after the night ends, then the room is gone", 
 test("comings and goings: join late, head home, come back", () => {
   const s = room({ missions: true });
   H.start(s); H.missionsDone(s); H.next(s); H.next(s); // pub 3
-  const late = H.addPlayer(s, { n: "Seán", emoji: "🦄" }).result;
+  const late = H.addPlayer(s, { n: "Seán", emoji: "gaa" }).result;
   const sean = s.players.find((p) => p.id === late.id);
   assert.equal(sean.joinedPub, 2); assert.ok(sean.mission, "late joiners get a mission");
   assert.ok(isHere(s, sean));
@@ -563,4 +563,19 @@ test("home page sample recap: a full, consistent night that shows off every slid
   // every slide the home page asks for exists
   const keys = ["night", "route", "rules", "numbers", "awards", "missions", "surprises", "quotes", ...S.players.map((p) => p.n.toLowerCase().replace(/[^a-z0-9]+/g, "-"))];
   for (const k of SAMPLE_SLIDES) assert.ok(keys.includes(k), k);
+});
+
+test("profile pictures: every drawing is a valid, self-contained picture with a label", async () => {
+  const { AVATARS, avatarSvg, avatarUrl } = await import("../public/js/avatars.js");
+  assert.deepEqual(G.EMOJIS, AVATARS.map((a) => a.id));
+  assert.equal(new Set(AVATARS.map((a) => a.id)).size, AVATARS.length);
+  for (const a of AVATARS) {
+    assert.ok(a.label && a.label.length <= 24, a.id);
+    const svg = avatarSvg(a.id);
+    assert.ok(svg.startsWith("<svg") && svg.endsWith("</svg>"), a.id);
+    assert.ok(!/href=|<script|<image/i.test(svg), `${a.id} loads nothing from outside`);
+    assert.ok(!/'/.test(avatarUrl(a.id)), `${a.id} is safe inside url('…')`);
+  }
+  const s = createRoomState("E", { players: [{ n: "Old", emoji: "🦄" }] });
+  assert.equal(s.players[0].emoji, null, "old emoji aren't accepted any more");
 });

@@ -1,6 +1,7 @@
 // Recap, Wrapped-style: stats, a title for everyone, and story-sized slides (1080×1920) drawn on canvas.
 // Everything here comes from data the game already tracks, so nobody has to do anything extra on the night.
 import { ICON_PATHS } from "./icons.js";
+import { isAvatar, avatarUrl, avatarLabel } from "./avatars.js";
 export const MODE_LABEL = { chill: "Chill", classic: "Classic", hard: "Savage" };
 
 const PUB_COLORS = ["#ff8a3d", "#6ea8ff", "#ff7eb6", "#4ade80", "#b794f6", "#2dd4bf", "#ff6b6b", "#ffd23f"];
@@ -647,6 +648,9 @@ function slidePlayer(S, p, i, hide) {
   const tag = g.fit((S.settings.crew || "MY 12 PUBS").toUpperCase(), F(700, 30), 420);
   g.x.font = F(700, 30); g.sticker(tag, W - 80 - (g.x.measureText(tag).width + 44), 108, WHITE, INK);
   g.avatar(W / 2, 470, 150, WHITE, faceOf(S, p, i, hide));
+  // a picked drawing gets its name as a badge across the bottom of the circle
+  const badge = !hide && isAvatar(p.emoji) ? avatarLabel(p.emoji).toUpperCase() : "";
+  if (badge) { g.x.font = F(600, 30); g.sticker(badge, W / 2 - (g.x.measureText(badge).width + 52) / 2, 590, INK, WHITE); }
   g.text(g.fit(name, F(700, 120), 920), W / 2, 760, F(700, 120), INK, "center");
   // the title
   g.box(80, 820, 920, 400, 36, WHITE);
@@ -686,7 +690,9 @@ export async function buildSlides(S, hide, myId, photos = {}) {
   const when = S.startAt ? new Date(S.startAt).toLocaleDateString("en-IE", { day: "numeric", month: "short", year: "numeric" }) : "";
   FOLIO = [(S.settings.crew || "").trim(), when].filter(Boolean).join(" · ");
   FACES = {};
-  await Promise.all(Object.entries(photos).map(([id, url]) => new Promise((res) => {
+  // a photo on this phone wins; otherwise their drawing
+  const pics = { ...Object.fromEntries(S.players.filter((p) => isAvatar(p.emoji)).map((p) => [p.id, avatarUrl(p.emoji)])), ...photos };
+  await Promise.all(Object.entries(pics).map(([id, url]) => new Promise((res) => {
     const im = new Image(); im.onload = () => { FACES[id] = im; res(); }; im.onerror = res; im.src = url;
   })));
   const group = [
