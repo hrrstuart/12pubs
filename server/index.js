@@ -63,6 +63,10 @@ app.get("/api/meta", (_req, res) => {
   });
 });
 
+// Every rule, for the rules card maker
+const CARD_RULES = G.rulesForCards();
+app.get("/api/rules", (_req, res) => res.set("Cache-Control", "public, max-age=600").json(CARD_RULES));
+
 // Dublin preset route preview
 app.get("/api/dublin-route", (req, res) => {
   const mode = G.MODES[req.query.mode] ? req.query.mode : "classic";
@@ -269,6 +273,7 @@ io.on("connection", (socket) => {
   on("stats:event", ({ type }) => {
     if (type === "download") stats.bump("downloads");
     else if (type === "share") stats.bump("shares");
+    else if (type === "card") stats.bump("cards");
     return {};
   });
 

@@ -82,6 +82,14 @@ export function dublinRoute(mode, startKey, rng = Math.random) {
 }
 
 /* ---------- content picking ---------- */
+// Every rule, for the rules card maker (no room needed)
+export function rulesForCards() {
+  return {
+    rules: RULES.map((r) => ({ id: r.id, text: r.text, int: r.int, cat: r.cat, notFirst: !!r.notFirst })),
+    weights: Object.fromEntries(Object.entries(MODES).map(([k, m]) => [k, m.rw])),
+  };
+}
+
 export function pickRule(settings, i, used, prevCat, rng = Math.random) {
   const M = MODES[settings.mode];
   const base = RULES.filter((r) => !used.has(r.id) && !(r.notFirst && i === 0) && M.rw[r.int] > 0);

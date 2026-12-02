@@ -2,7 +2,7 @@
 // Roles: "host" (the phone on the table, runs everything), "player" (optional: follows along
 // and sees their own secret mission), "watcher" (joined, hasn't picked a name).
 import { socket, call, host, loadSession, saveSession, clearSession, getJSON, canDownload, saveFile } from "./api.js";
-import { buildSlides, titles, recapText, nightStats, duration, MODE_LABEL, displayName, pubColor, playerColor, comingsAndGoings } from "./recap.js";
+import { buildSlides, buildRulesCard, titles, recapText, nightStats, duration, MODE_LABEL, displayName, pubColor, playerColor, comingsAndGoings } from "./recap.js";
 import qrcode from "/vendor/qrcode.mjs";
 import { getPhoto, setPhoto, removePhoto, prunePhotos, fileToAvatar } from "./photos.js";
 import { icon } from "./icons.js";
@@ -125,7 +125,7 @@ function render() {
   pending = false;
   const log = app.querySelector("details.log"); if (log) logOpen = log.open;
   if (!ageOk()) return gateScreen();
-  if (!S) return view === "setup" ? setupScreen() : homeScreen();
+  if (!S) return view === "setup" ? setupScreen() : view === "card" ? cardScreen() : homeScreen();
   if (isHost()) return ({ plan: planScreen, missions: missionsHost, live: liveHost, reveal: revealHost, recap: recapScreen })[S.phase]();
   if (ME.role === "watcher" && !watchOnly && (S.players.some((p) => !p.claimed) || canSelfJoin())) return claimScreen();
   ({ plan: waitScreen, missions: guestLive, live: guestLive, reveal: revealGuest, recap: recapScreen })[S.phase]();
@@ -337,43 +337,111 @@ function homeScreen() {
   </div>
   ${ME && ME.code ? `<button class="btn yellow" id="resume">Back to room ${esc(ME.code)} ${icon("right")}</button>` : ""}
   <button class="btn pink big" id="start">Start a night ${icon("right")}</button>
-  <div class="card tight" style="margin-top:var(--s5)">
+  <button class="btn" id="makecard">${icon("rule")} Just want the rules? Make a card</button>
+  <div class="card tight" style="margin-top:var(--s2)">
     <label class="label" for="code" style="margin:2px 0 var(--s2)">Got a code from a mate?</label>
     <div class="joinbox"><input class="input code" id="code" maxlength="4" placeholder="K7Q2" autocomplete="off" autocapitalize="characters"><button class="btn ink" id="join">Join</button></div>
-  </div>
-  <div class="feats">
-    ${[["orange", "rule", "A rule at every pub"], ["coral", "dice", "Forfeits when you break it"], ["blue", "qr", "Everyone joins by QR"], ["purple", "images", "A recap to post"]]
-      .map(([c, ic, t]) => `<div class="feat" style="background:var(--${c})"><span class="disc">${icon(ic, 22)}</span><span>${t}</span></div>`).join("")}
   </div>
   <h2 class="section-title">What you get at the end</h2>
   <p style="margin:0 0 var(--s4)">The phone keeps score all night, so at the end there's a recap ready to post: the route, every rule and who it got, the awards, and a card for each of you. Here's one from a made-up night.</p>
   <div class="slides sample" id="sample"><div class="slide loading">Pouring a sample…</div></div>
   <div class="sdots" id="sampledots"></div>
   <p class="slabel" id="samplelabel"></p>
-  <h2 class="section-title">New to the 12 Pubs?</h2>
-  <p style="margin:0 0 var(--s5)">It's an Irish Christmas tradition. You and your mates do 12 pubs in one night, with a daft rule in every pub. Break the rule and you get a forfeit.</p>
   <div class="card">
-    <h3 style="margin-bottom:var(--s4)">How it works</h3>
+    <h3 style="margin-bottom:var(--s2)">How it works</h3>
+    <p class="small muted" style="margin:0 0 var(--s4)">12 pubs, one night, a daft rule in every pub. Break it and you get a forfeit.</p>
     <div class="steps">${[["One person starts a night", "Pick how savage you want it. Takes a couple of minutes."],
        ["Everyone else scans the code", "No app and no sign-up. Just type your name."],
        ["Go to the pub", "Every pub gets a new rule. Catch someone breaking it and they get a forfeit. Want more? Turn on challenges and secret missions."],
        ["Get your recap", "At the end, everyone gets a card to post. Stop whenever you like, it still counts."]]
       .map(([t, d], i) => `<div class="st"><span class="num">${i + 1}</span><div><b>${t}</b><p>${d}</p></div></div>`).join("")}</div>
+    <p class="small muted" style="margin:var(--s4) 0 0">${icon("clock", 15)} Start it on the day, when you're all together. A room closes after 24 hours of nothing happening.</p>
   </div>
-  <div class="card">
-    <h3 style="margin-bottom:var(--s4)">What's what</h3>
-    ${whatsWhat()}
-  </div>
-  <div class="note">${icon("clock", 22)}<div><b>Start it on the day</b><p>Open this when you're all together, like at pre-drinks or the first pub. A room closes after 24 hours of nothing happening, so there's no setting it up weeks ahead.</p></div></div>
+  <details class="log" style="margin-top:0"><summary>What's what</summary>${whatsWhat()}<div style="height:var(--s4)"></div></details>
   ${ME && ME.code ? `<p class="center"><button class="linkbtn" id="forget">Forget room ${esc(ME.code)}</button></p>` : ""}
   <p class="foot seo-link"><a href="/rules">Browse all 200+ rules, challenges & forfeits</a></p>
   <p class="foot" style="margin-top:var(--s2)">18+ only · Play it sound · <button class="linkbtn" id="terms">Terms & privacy</button></p>`;
   $("terms").onclick = legalSheet;
   if ($("resume")) { $("resume").onclick = rejoin; $("forget").onclick = leaveRoom; }
   $("start").onclick = () => { view = "setup"; render(); window.scrollTo(0, 0); };
+  $("makecard").onclick = () => { view = "card"; render(); window.scrollTo(0, 0); };
   $("join").onclick = () => joinRoom($("code").value);
   $("code").onkeydown = (e) => { if (e.key === "Enter") joinRoom($("code").value); };
   sampleStrip();
+}
+
+/* ================= RULES CARD: just the rules, no game ================= */
+// Roll 12 rules (9 rule pubs + the water, food and finale stops), change any of them, get an image for the group chat.
+// Kept on this phone so it's still there when you come back; "Run it on the night" carries the rules into a real game.
+const CARD_KEY = "12pubs-card";
+const CARD_STOPS = { 3: "water", 7: "food", 11: "finale" };
+let CARD = null, RULESET = null;
+function loadCard() { try { return JSON.parse(localStorage.getItem(CARD_KEY)); } catch { return null; } }
+function saveCard() { try { localStorage.setItem(CARD_KEY, JSON.stringify(CARD)); } catch { /* fine */ } }
+function rollCardRule(i) {
+  const w = RULESET.weights[CARD.mode] || RULESET.weights.classic, taken = new Set(CARD.rules.filter(Boolean));
+  const pool = RULESET.rules.filter((r) => w[r.int] > 0 && !taken.has(r.text) && !(r.notFirst && i === 0));
+  let t = Math.random() * pool.reduce((a, r) => a + w[r.int], 0);
+  for (const r of pool) { t -= w[r.int]; if (t <= 0) return r.text; }
+  return pool.length ? pool[0].text : "No swearing.";
+}
+function rollCard(all) { for (let i = 0; i < 12; i++) if (!CARD_STOPS[i] && (all || !CARD.rules[i])) { CARD.rules[i] = null; CARD.rules[i] = rollCardRule(i); } saveCard(); }
+async function cardScreen() {
+  if (!RULESET) {
+    app.innerHTML = `<div class="slide loading" style="aspect-ratio:auto;padding:var(--s8)">Getting the rules…</div>`;
+    try { RULESET = await getJSON("/api/rules"); } catch (e) { toast(e.message); view = "home"; render(); return; }
+  }
+  if (!CARD) { CARD = loadCard() || { crew: "", mode: "classic", rules: Array(12).fill(null) }; rollCard(false); }
+  app.innerHTML = `
+  <button class="back" id="back">${icon("left", 18)} Back</button>
+  <h2 class="title">Make your rules</h2>
+  <p class="sub">12 pubs, 12 rules. Roll them, change any you don't like, then send it to the group.</p>
+  <div class="card tight"><label class="label" for="ccrew" style="margin:2px 0 var(--s2)">Your crew (optional)</label>
+    <input class="input" id="ccrew" maxlength="28" placeholder="The Class of '26" value="${esc(CARD.crew)}"></div>
+  <div class="tiles" style="margin-bottom:var(--s4)">${MODES.map(([k, ic, l, d]) => `<button class="tile" data-cm="${k}" aria-pressed="${CARD.mode === k}">${icon(ic)}${l}<small>${d}</small></button>`).join("")}</div>
+  <button class="btn outline" id="rollall">${icon("dice")} Roll all of them again</button>
+  <ul class="plan cardlist card">${CARD.rules.map((r, i) => CARD_STOPS[i]
+    ? `<li>${pubFace(i, CARD_STOPS[i])}<div class="body"><b>Pub ${i + 1}</b><div class="r muted">${spTag(CARD_STOPS[i])}</div></div></li>`
+    : `<li>${pubFace(i, "rule")}<div class="body"><b>Pub ${i + 1}</b><textarea class="input" data-cr="${i}" rows="2" maxlength="140">${esc(r || "")}</textarea></div><div class="acts"><button class="iconbtn flat" data-roll="${i}" aria-label="New rule for pub ${i + 1}">${icon("dice", 19)}</button></div></li>`).join("")}</ul>
+  ${bar(`<button class="btn pink big" id="makeimg">${icon("images")} Make the image</button>`)}`;
+  $("back").onclick = () => { view = "home"; render(); window.scrollTo(0, 0); };
+  $("ccrew").oninput = (e) => { CARD.crew = e.target.value; saveCard(); };
+  app.querySelectorAll("[data-cm]").forEach((b) => (b.onclick = () => { CARD.mode = b.dataset.cm; saveCard(); app.querySelectorAll("[data-cm]").forEach((x) => x.setAttribute("aria-pressed", x === b)); toast(`${b.textContent.trim().split(/\s/)[0]} it is. Roll again to use it.`); }));
+  $("rollall").onclick = () => { rollCard(true); cardScreen(); };
+  app.querySelectorAll("[data-roll]").forEach((b) => (b.onclick = () => { const i = +b.dataset.roll; CARD.rules[i] = null; CARD.rules[i] = rollCardRule(i); saveCard(); const t = app.querySelector(`[data-cr="${i}"]`); t.value = CARD.rules[i]; t.style.height = "auto"; t.style.height = t.scrollHeight + 2 + "px"; }));
+  const fit = (t) => { t.style.height = "auto"; t.style.height = t.scrollHeight + 2 + "px"; }; // boxes grow to fit the rule
+  app.querySelectorAll("[data-cr]").forEach((t) => { fit(t); t.oninput = () => { CARD.rules[+t.dataset.cr] = t.value; saveCard(); fit(t); }; });
+  $("makeimg").onclick = makeCardImage;
+}
+async function makeCardImage() {
+  const btn = $("makeimg"); btn.disabled = true;
+  try {
+    const canvas = await buildRulesCard({ crew: CARD.crew, rules: CARD.rules, seed: CARD.rules.join("|").slice(0, 60) });
+    const url = canvas.toDataURL("image/png"), blob = await new Promise((r) => canvas.toBlob(r, "image/png"));
+    const name = `12-pubs-rules${CARD.crew ? "-" + CARD.crew.toLowerCase().replace(/[^a-z0-9]+/g, "-") : ""}.png`;
+    countEvent("card");
+    const ov = openOverlay(`<div class="card">${sheetHead("rule", "Your rules")}
+      <img src="${url}" alt="Your 12 Pubs rules card" class="recapimg" style="max-width:300px;margin:0 auto var(--s4)">
+      <button class="btn pink" id="csave">${icon("download")} Download</button>
+      ${navigator.share ? `<button class="btn" id="cshare">${icon("share")} Send to the group</button>` : ""}
+      <button class="btn yellow" id="cplay">Run it on the night ${icon("right")}</button>
+      <p class="small muted" style="margin:0 0 var(--s2)">On the night, the app keeps score, hands out forfeits and makes the recap. Your rules come with you.</p>
+      <button class="btn ghost" id="cclose" style="margin:0">Close</button></div>`, true);
+    ov.querySelector("#csave").onclick = async () => { try { if (await saveFile(name, blob)) toast("Saved 🎉"); } catch (e) { toast(e.message); } };
+    if (ov.querySelector("#cshare")) ov.querySelector("#cshare").onclick = async () => {
+      const file = new File([blob], name, { type: "image/png" });
+      try {
+        if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], text: "Tonight's rules 🍻 12pubs.ie" });
+        else await navigator.share({ text: CARD.rules.map((r, i) => `${i + 1}. ${CARD_STOPS[i] ? SPECIAL[CARD_STOPS[i]].tag : r}`).join("\n") + "\n\n12pubs.ie" });
+      } catch (e) { if (e.name !== "AbortError") toast("Couldn't share. Use Download instead."); }
+    };
+    ov.querySelector("#cplay").onclick = () => {
+      closeOverlay();
+      view = "setup"; render();
+      D.crew = D.crew || CARD.crew; D.mode = CARD.mode; D.cardRules = CARD.rules.slice(); setupScreen(); window.scrollTo(0, 0);
+    };
+    ov.querySelector("#cclose").onclick = closeOverlay;
+  } catch (e) { toast("Couldn't make the image. Try again."); } finally { btn.disabled = false; }
 }
 
 /* The sample recap on the home page: a made-up night drawn by the real recap code.
@@ -437,6 +505,7 @@ function setupScreen() {
   app.innerHTML = `
   <button class="back" id="back">${icon("left", 18)} Back</button>
   <h2 class="title" style="margin-bottom:var(--s5)">Right, set it up</h2>
+  ${d.cardRules ? `<div class="note" style="background:var(--green)">${icon("rule", 22)}<div><b>Using your rules card</b><p>Your ${d.cardRules.filter(Boolean).length} rules go in when you open the doors. You can still change any of them after. <button class="linkbtn" id="dropcard">Use random rules instead</button></p></div></div>` : ""}
 
   <div class="card">${step(1, "Who's in charge? (God help us)")}
     <div class="namelist">${d.players.slice(0, 1).map((v, i) => `<div class="namerow"><button class="dot ${d.photos[i] || isAvatar(d.emojis[i]) ? "photo" : ""}" data-pic="${i}" aria-label="Pick a picture" style="${picStyle(playerColor(i), d.photos[i] || (isAvatar(d.emojis[i]) ? avatarUrl(d.emojis[i]) : ""))}">${d.photos[i] || isAvatar(d.emojis[i]) ? "" : esc((v.trim()[0] || "").toUpperCase()) || "+"}</button><input class="input" data-pl="${i}" maxlength="14" value="${esc(v)}" placeholder="${i === 0 ? "Your name" : "Name"}"></div>`).join("")}</div>
@@ -477,6 +546,7 @@ function setupScreen() {
     if (!d.photos[k] && !isAvatar(d.emojis[k])) i.previousElementSibling.textContent = (i.value.trim()[0] || "+").toUpperCase();
   }));
   $("crew").oninput = (e) => (d.crew = e.target.value);
+  if ($("dropcard")) $("dropcard").onclick = () => { d.cardRules = null; setupScreen(); };
   app.querySelectorAll("[data-pic]").forEach((b) => (b.onclick = () => {
     const k = +b.dataset.pic;
     pictureSheet({ title: `${d.players[k].trim() || "Player " + (k + 1)}'s picture`, emoji: d.emojis[k], photo: d.photos[k], note: PHOTO_NOTE_HOST,
@@ -516,6 +586,11 @@ async function createNight() {
   people.forEach((p, k) => { if (p.photo && r.state.players[k]) setPhoto(r.code, r.state.players[k].id, p.photo); });
   D.photos = []; // keep names and emoji for next time, not photos
   S = r.state; render(); window.scrollTo(0, 0);
+  if (d.cardRules) { // the rules from their card replace the rolled ones, pub by pub
+    const rules = d.cardRules; D.cardRules = null;
+    for (let i = 0; i < 12; i++) if (rules[i] && rules[i].trim() && S.plan[i] && S.plan[i].type === "rule") await H("editRule", { i, text: rules[i].trim() });
+    toast("Your rules are in 🍻");
+  }
 }
 
 /* ================= shared pieces ================= */

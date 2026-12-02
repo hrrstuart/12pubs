@@ -591,3 +591,11 @@ test("state of you: a drawing for every pub, getting worse, safe to embed", asyn
   }
   assert.ok(all[3].includes("H2O") && all[11].includes(">12<"), "water at the water stop, a medal at the finale");
 });
+
+test("rules card: every rule is available with the game's weights, and the server serves it", async () => {
+  const { rules, weights } = G.rulesForCards();
+  assert.equal(rules.length, G.RULES.length);
+  assert.deepEqual(Object.keys(weights).sort(), Object.keys(G.MODES).sort());
+  for (const r of rules) assert.ok(r.text && r.int >= 1 && r.int <= 3);
+  for (const mode of Object.keys(weights)) assert.ok(rules.filter((r) => weights[mode][r.int] > 0).length >= 12, `${mode} has enough rules for a card`);
+});

@@ -105,6 +105,7 @@ export async function getJSON(url) {
       starts: Object.fromEntries(Object.entries(G.DUBLIN.starts).map(([k, s]) => [k, s.name])),
     };
   }
+  if (path === "/api/rules") return G.rulesForCards();
   if (path === "/api/dublin-route") {
     const mode = G.MODES[q.get("mode")] ? q.get("mode") : "classic";
     const start = G.DUBLIN.starts[q.get("start")] ? q.get("start") : "trinity";

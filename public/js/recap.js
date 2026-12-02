@@ -753,6 +753,44 @@ function slidePlayer(S, p, i, hide) {
   return g.c;
 }
 
+// The rules card: no game needed. 12 rows, one per pub, in the passport's colours, for the group chat or a story.
+// rules[i] is the rule text for a rule pub, or null for the water / food / finale stops (3, 7, 11).
+const CARD_STOP = { 3: ["water", "WATER STOP", "Water or a soft drink before anything else."], 7: ["food", "FOOD STOP", "Chips, a toastie, anything. Nobody skips."], 11: ["finale", "THE FINALE", "No rules. Toast whoever made it."] };
+export async function buildRulesCard({ crew = "", rules = [], seed = "" }) {
+  await loadFonts();
+  const faces = await Promise.all(Array.from({ length: 12 }, (_, i) => loadImg(pubUrl(i, pubColor(i, CARD_STOP[i] ? CARD_STOP[i][0] : "rule")))));
+  const S = { code: seed || crew || "card" }, g = canvas(CREAM), x = g.x;
+  g.motif("rule", { alpha: 0.06 });
+  g.sticker("THE RULES", 80, 84, INK, WHITE, "rule");
+  const head = (crew || "").trim() || "The 12 Pubs.";
+  let size = 92; x.font = F(700, size); while (size > 56 && x.measureText(head).width > 900) { size -= 4; x.font = F(700, size); }
+  g.text(g.fit(head, F(700, size), 900), 80, 240, F(700, size));
+  g.note(pick(S, "cardnote", ["break one, take a forfeit.", "no excuses.", "the rules are the rules.", "you were warned."]), 1000, 126, 40, -0.05, MARK, "right", 520);
+  const top = 286, rowH = 112, gap = 9;
+  for (let i = 0; i < 12; i++) {
+    const y = top + i * (rowH + gap), stop = CARD_STOP[i];
+    x.save(); x.translate(540, y + rowH / 2); x.rotate(jit(S, `card${i}`, 0.008)); x.translate(-540, -(y + rowH / 2));
+    g.box(80, y, 920, rowH, 24, pubColor(i, stop ? stop[0] : "rule"), 6);
+    if (faces[i]) g.avatar(140, y + rowH / 2, 38, WHITE, { img: faces[i] });
+    x.fillStyle = INK; x.beginPath(); x.arc(170, y + rowH / 2 + 26, 16, 0, 7); x.fill();
+    g.text(String(i + 1), 170, y + rowH / 2 + 34, F(700, 21), WHITE, "center");
+    if (stop) {
+      g.text(stop[1], 204, y + 48, F(700, 30));
+      g.text(g.fit(stop[2], B(28, 600), 760), 204, y + 86, B(28, 600));
+    } else {
+      const text = (rules[i] || "").trim() || "Make up your own.";
+      let fs = 32, lines = g.wrap(text, B(fs, 700), 770, 2);
+      while (fs > 24 && g.wrap(text, B(fs, 700), 770, 9).length > 2) { fs -= 2; lines = g.wrap(text, B(fs, 700), 770, 2); }
+      const lh = Math.round(fs * 1.22), y0 = y + rowH / 2 - ((lines.length - 1) * lh) / 2 + fs * 0.36;
+      lines.forEach((l, k) => g.text(l, 204, y0 + k * lh, B(fs, 700)));
+    }
+    x.restore();
+  }
+  g.ring(910, 1640, 84);
+  g.footer("12pubs.ie", "Make yours, or play it on the night");
+  return g.c;
+}
+
 // Every slide, in order. Players see their own card first.
 export async function buildSlides(S, hide, myId, photos = {}) {
   await loadFonts();

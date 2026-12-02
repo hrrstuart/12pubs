@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 const dayKey = (t = Date.now()) => new Date(t).toLocaleDateString("en-CA", { timeZone: "Europe/Dublin" }); // YYYY-MM-DD
-const blankDay = () => ({ visits: 0, created: 0, started: 0, finished: 0, finishedAll: 0, players: 0, joins: 0, pubs: 0, downloads: 0, shares: 0, missionsOn: 0, challengesOn: 0, plants: 0, plantsPlayed: 0, lateJoins: 0, leftEarly: 0, handovers: 0, modes: {}, sources: {} });
+const blankDay = () => ({ visits: 0, created: 0, started: 0, finished: 0, finishedAll: 0, players: 0, joins: 0, pubs: 0, downloads: 0, shares: 0, cards: 0, missionsOn: 0, challengesOn: 0, plants: 0, plantsPlayed: 0, lateJoins: 0, leftEarly: 0, handovers: 0, modes: {}, sources: {} });
 
 export class Stats {
   constructor(file) {
@@ -95,6 +95,7 @@ export function dashboardHtml({ total: T, series, since }) {
   <div class="mrow"><b>Got to the recap</b><span class="res">${T.finished} · ${pct(T.finished, T.started)}</span></div>
   <div class="mrow"><b>Did all 12 pubs</b><span class="res">${T.finishedAll} · ${pct(T.finishedAll, T.finished)}</span></div>
   <div class="mrow"><b>Downloaded a recap image</b><span class="res">${T.downloads} images · ${T.shares} shares</span></div>
+  <div class="mrow"><b>Made a rules card</b><span class="res">${T.cards || 0}</span></div>
 </div>
 <div class="card"><h3 style="font-size:20px;margin-bottom:8px">Groups</h3>
   <div class="mrow"><b>Average group</b><span class="res">${avgGroup} people</span></div>
