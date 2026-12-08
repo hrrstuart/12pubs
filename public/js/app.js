@@ -116,7 +116,7 @@ const bar = (html) => `<div class="bar"><div class="inner">${html}</div></div>`;
 /* ---------- rendering ---------- */
 // Don't redraw under someone's thumbs: wait until they leave the text box.
 const MAX_PLAYERS = 50;
-const canSelfJoin = () => ["plan", "missions", "live"].includes(S.phase) && S.players.length < MAX_PLAYERS;
+const canSelfJoin = () => ["plan", "missions", "live"].includes(S.phase) && S.players.length < MAX_PLAYERS && !S.locked;
 const typing = () => { const a = document.activeElement; return a && app.contains(a) && (a.tagName === "INPUT" || a.tagName === "TEXTAREA"); };
 document.addEventListener("focusout", () => setTimeout(() => { if (pending && !typing()) render(); }, 0));
 
@@ -127,7 +127,7 @@ function render() {
   if (!ageOk()) return gateScreen();
   if (!S) return view === "setup" ? setupScreen() : view === "card" ? cardScreen() : homeScreen();
   if (isHost()) return ({ plan: planScreen, missions: missionsHost, live: liveHost, reveal: revealHost, recap: recapScreen })[S.phase]();
-  if (ME.role === "watcher" && !watchOnly && (S.players.some((p) => !p.claimed) || canSelfJoin())) return claimScreen();
+  if (ME.role === "watcher" && !watchOnly && !S.locked && (S.players.some((p) => !p.claimed) || canSelfJoin())) return claimScreen();
   ({ plan: waitScreen, missions: guestLive, live: guestLive, reveal: revealGuest, recap: recapScreen })[S.phase]();
   maybeLookAfter();
 }
@@ -157,6 +157,12 @@ socket.on("demoted", () => {
   if (!ME) return;
   delete ME.hostToken; ME.role = ME.playerId ? "player" : "watcher"; watchOnly = false; saveSession(ME);
   closeOverlay(); toast("Handed over 👋 Pick your name if you're playing"); render();
+});
+// The host took this phone's name off the list
+socket.on("kicked", () => {
+  if (!ME) return;
+  delete ME.playerId; delete ME.playerToken; ME.role = "watcher"; saveSession(ME);
+  closeOverlay(); toast("The host took you off the list"); render();
 });
 socket.on("buzz", (b) => {
   if (b.kind === "drop") { vibrate(); toast("⚡ Surprise drop!"); }
@@ -751,6 +757,32 @@ function leaveSheet() {
   }));
   ov.querySelectorAll("[data-back]").forEach((b) => (b.onclick = async () => { if (await H("back", { playerId: b.dataset.back })) closeOverlay(); }));
 }
+/* ---------- gatecrashers: lock the room, take someone off the list ---------- */
+// In the lobby, right under who's in: once your crew's all here, lock it
+const doorsRow = () => `<div class="doors">
+  <button class="chip" id="lock" aria-pressed="${!!S.locked}">${icon(S.locked ? "lock" : "unlock", 15)} ${S.locked ? "Locked: nobody new can join" : "Lock the room once everyone's in"}</button>
+  ${S.players.length > 1 ? `<button class="linkbtn" id="kick">Remove someone</button>` : ""}</div>`;
+function wireDoors() {
+  if ($("lock")) $("lock").onclick = toggleLock;
+  if ($("kick")) $("kick").onclick = removeSheet;
+}
+async function toggleLock() {
+  const on = !S.locked;
+  if (await H("lock", { on })) toast(on ? "🔒 Locked. Nobody new can add themselves." : "🔓 Unlocked. Anyone with the code can join.");
+}
+function removeSheet() {
+  const list = S.players.filter((p) => p.id !== ME.playerId);
+  const ov = openOverlay(`<div class="card">${sheetHead("userx", "Remove someone", "For gatecrashers and names added by mistake. Everything they did tonight goes too. Heading home is in the menu.")}
+    <div class="menu">${list.map((p) => `<button class="mi" data-kick="${p.id}"><span class="ib">${av(p.n, true)}</span><span class="lbl">${esc(p.n)}</span></button>`).join("")}</div>
+    ${S.locked ? "" : `<p class="small muted" style="margin:var(--s3) 0 0">Tip: lock the room too, or they can join again with the code.</p>`}
+    <div class="sheet-acts"><button class="btn ghost" id="kx">Close</button></div></div>`, true);
+  ov.querySelector("#kx").onclick = closeOverlay;
+  ov.querySelectorAll("[data-kick]").forEach((b) => (b.onclick = async () => {
+    const p = S.players.find((x) => x.id === b.dataset.kick);
+    if (!p || !armRow(b, `Tap again to remove ${p.n}`)) return;
+    if (await H("kick", { playerId: p.id })) { closeOverlay(); toast(`${p.n} is off the list`); }
+  }));
+}
 function handoverSheet() {
   const onPhones = here().filter((p) => p.claimed);
   const ov = openOverlay(`<div class="card">${sheetHead("crown", "Hand over hosting", "Their phone runs the night from now on. Yours goes back to being a normal phone.")}
@@ -913,6 +945,7 @@ function planScreen() {
   <div class="card hero invite">${inviteBlock(inviteLine())}</div>
   <h3 class="h">${S.players.length} in so far</h3>
   <div class="pics">${S.players.map((p) => `<button class="pic" data-pp="${p.id}">${av(p.n)}<small>${esc(p.n)}</small></button>`).join("")}${S.players.length < MAX_PLAYERS ? `<button class="pic" id="addlate"><span class="av add">${icon("plus", 22)}</span><small>No phone?</small></button>` : ""}</div>
+  ${doorsRow()}
   ${writeMissionBlock()}
   <h2 class="section-title" style="margin-top:var(--s8)">Tonight's rules</h2>
   <p class="sub">${MODE_LABEL[S.settings.mode]}${S.settings.mode === "hard" ? " · each rule lasts 3 pubs" : ""}. Don't like one? Re-roll it. Nobody will know.</p>
@@ -924,6 +957,7 @@ function planScreen() {
   wireCopyInvite(app);
   app.querySelectorAll("[data-pp]").forEach((b) => (b.onclick = () => editPlayerPicture(S.players.find((p) => p.id === b.dataset.pp))));
   if ($("addlate")) $("addlate").onclick = addPlayerSheet;
+  wireDoors();
   wireSurprises();
   wireWriteMission();
   if ($("go")) $("go").onclick = () => lookAfterScreen(() => H("start"), "We're sound. Let's go");
@@ -1003,6 +1037,8 @@ function liveHost() {
     ...(S.settings.missions ? [{ group: "The night", ic: "mask", c: "purple", label: "Peek at a secret mission", fn: () => { closeOverlay(); H("peekMissions"); } }] : []),
     ...(S.players.length < MAX_PLAYERS ? [{ group: "People", ic: "userplus", c: "green", label: "Someone's joined", fn: addPlayerSheet }] : []),
     { group: "People", ic: "bed", label: "Someone's heading home", fn: leaveSheet },
+    { group: "People", ic: S.locked ? "unlock" : "lock", c: S.locked ? "yellow" : "", label: S.locked ? "Unlock the room" : "Lock the room", fn: () => { closeOverlay(); toggleLock(); } },
+    { group: "People", ic: "userx", label: "Remove someone", fn: () => { closeOverlay(); removeSheet(); } },
     { group: "People", ic: "crown", c: "yellow", label: "Hand over hosting", fn: handoverSheet },
     { group: "Help", ic: "book", label: "How it works", fn: howSheet },
     { group: "Help", ic: "heart", label: "Look after each other", fn: () => lookAfterScreen(null, "Back to the night") },
@@ -1157,7 +1193,7 @@ function wireGuest() {
   wireMyMission();
   const m = $("menu");
   if (m) m.onclick = () => menuSheet([
-    ...(ME.role === "watcher" && (S.players.some((p) => !p.claimed) || canSelfJoin()) ? [{ group: "You", ic: "userplus", c: "yellow", label: "Join in", fn: () => { closeOverlay(); watchOnly = false; render(); } }] : []),
+    ...(ME.role === "watcher" && !S.locked && (S.players.some((p) => !p.claimed) || canSelfJoin()) ? [{ group: "You", ic: "userplus", c: "yellow", label: "Join in", fn: () => { closeOverlay(); watchOnly = false; render(); } }] : []),
     ...(ME.role === "player" ? [{ group: "You", ic: "image", c: "green", label: "Change my picture", fn: () => { closeOverlay(); editMyPicture(); } }] : []),
     ...(S.phase === "live" && ME.playerId ? [{ group: "You", ic: "quote", c: "yellow", label: "Quote of the night", fn: () => { closeOverlay(); quoteSheet(); } }] : []),
     ...(ME.role === "player" && S.phase === "live" ? (() => {

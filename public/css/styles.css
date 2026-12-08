@@ -491,6 +491,9 @@ details.log summary::-webkit-details-marker { display: none; }
 .pubface.big { width: 76px; height: 76px; border: var(--b2); box-shadow: var(--sh2); margin-top: -6px; }
 .routelist li { align-items: center; }
 .typed label .pubface { margin-right: 4px; }
+/* lobby: lock the room, remove someone */
+.doors { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); margin: var(--s3) 0 0; }
+.doors .chip[aria-pressed="true"] { background: var(--yellow); color: var(--ink); }
 /* rules card maker */
 .cardlist.card { padding: var(--s4); }
 .cardlist textarea.input { margin-top: 6px; min-height: 0; font-size: 15px; padding: 8px 10px; }

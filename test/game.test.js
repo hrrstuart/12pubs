@@ -613,3 +613,52 @@ test("seo: the rules generator page is real text with a fresh example every day"
   for (const m of a.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/gs)) JSON.parse(m[1]);
   assert.ok(sitemapXml().includes("<loc>https://12pubs.ie/rules-generator</loc>"));
 });
+
+/* ---------- keeping trolls out ---------- */
+test("limits: real IP only trusted through Caddy, windows and buckets cap a flood", async () => {
+  const { clientIp, Windows, Bucket } = await import("../server/limits.js");
+  assert.equal(clientIp("203.0.113.9", { "x-forwarded-for": "1.2.3.4" }), "203.0.113.9", "a fake header from outside is ignored");
+  assert.equal(clientIp("127.0.0.1", { "x-forwarded-for": "6.6.6.6, 198.51.100.7" }), "198.51.100.7", "Caddy's address is the last one");
+  assert.equal(clientIp("::ffff:127.0.0.1", { "cf-connecting-ip": "192.0.2.5", "x-forwarded-for": "172.64.0.1" }), "192.0.2.5", "through Cloudflare: the visitor's address");
+  assert.equal(clientIp("127.0.0.1", { "cf-connecting-ip": "192.0.2.5", "x-forwarded-for": "2606:4700::6810:84e5" }), "192.0.2.5", "Cloudflare over IPv6 too");
+  assert.equal(clientIp("::ffff:127.0.0.1", { "cf-connecting-ip": "192.0.2.5", "x-forwarded-for": "198.51.100.66" }), "198.51.100.66", "a faked Cloudflare header from anywhere else is ignored");
+  const w = new Windows(); clearInterval(w.sweeper);
+  const hits = Array.from({ length: 12 }, () => w.hit("k", 10, 60_000, 1000));
+  assert.equal(hits.filter(Boolean).length, 10);
+  assert.ok(w.hit("k", 10, 60_000, 62_000), "resets after the window");
+  const b = new Bucket(10, 30); let ok = 0;
+  for (let k = 0; k < 100; k++) if (b.take(b.at)) ok++;
+  assert.equal(ok, 30, "a burst of 30, then it waits");
+});
+
+test("lock the room: nobody new can add themselves; the host still can", () => {
+  const s = createRoomState("LOCK", { settings: settings(), players: ["Harry", "Aoife"] });
+  H.lock(s, { on: true });
+  assert.throws(() => selfJoin(s, "Troll"), /locked/);
+  assert.equal(publicState(s).locked, true);
+  H.addPlayer(s, { n: "Cian" });
+  assert.equal(s.players.length, 3);
+  H.lock(s, { on: false });
+  selfJoin(s, "Niamh");
+  assert.equal(s.players.length, 4);
+});
+
+test("remove someone: they and everything they did go, and ids never repeat", () => {
+  const s = createRoomState("KICK", { settings: settings({ missions: false }), players: ["Harry", "Aoife", "Cian"] });
+  H.start(s);
+  while (s.plan[s.pub].type !== "rule") H.next(s);
+  const troll = selfJoin(s, "Troll");
+  reportCatch(s, troll.id, "p0");                       // the troll reports Harry
+  reportCatch(s, "p1", troll.id);                       // Aoife catches the troll
+  assert.equal(s.players[0].forf, 1);
+  const out = H.kick(s, { playerId: troll.id });
+  assert.equal(out.kicked, troll.id);
+  assert.ok(!s.players.some((p) => p.id === troll.id));
+  assert.equal(s.players[0].forf, 0, "Harry's forfeit from the troll is taken back");
+  assert.ok(!s.forfeits.some((f) => f.playerId === troll.id || f.playerId === "p0"));
+  assert.ok(!publicState(s).catches.some((c) => c.playerId === troll.id || c.byId === troll.id));
+  const next = selfJoin(s, "Seán");
+  assert.notEqual(next.id, troll.id, "a new player never gets a removed player's id");
+  assert.equal(new Set(s.players.map((p) => p.id)).size, s.players.length);
+  assert.throws(() => H.kick(s, { playerId: troll.id }));
+});

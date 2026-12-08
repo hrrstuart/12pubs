@@ -57,6 +57,7 @@ export function createRoomState(code, input = {}, rng = Math.random) {
   const now = Date.now();
   const state = {
     code, hostToken: newToken(), createdAt: now, updatedAt: now,
+    locked: false, pidSeq: players.length, // locked: nobody new can add themselves; pidSeq: player ids never repeat
     phase: "plan", settings, players, plan: G.buildPlan(settings, pubs, rng),
     pub: -1, forfeits: [], catches: [], quotes: [], feed: [], startAt: null, endAt: null, nextId: 1,
     plants: [], // surprises people plant before the night (see "Plant a surprise" below)
@@ -69,7 +70,7 @@ export function createRoomState(code, input = {}, rng = Math.random) {
 export function publicState(state) {
   const showMissions = state.phase === "reveal" || state.phase === "recap";
   return {
-    code: state.code, phase: state.phase, settings: state.settings, pub: state.pub, expiresAt: state.expiresAt || null,
+    code: state.code, phase: state.phase, settings: state.settings, pub: state.pub, expiresAt: state.expiresAt || null, locked: !!state.locked,
     startAt: state.startAt, endAt: state.endAt, feed: state.feed, forfeits: state.forfeits,
     catches: (state.catches || []).filter((c) => !c.removed).slice(0, showMissions ? 5000 : 30)
       .map((c) => ({ id: c.id, playerId: c.playerId, n: c.n, by: c.by, byId: c.byId, pub: c.pub, at: c.at, why: c.why || null })),
@@ -297,6 +298,9 @@ export const HOST_ACTIONS = {
   // Comings and goings
   addPlayer(state, { n, emoji }) { const pl = addPlayer(state, n, emoji); return { result: { id: pl.id } }; },
   leave(state, { playerId }) { leavePlayer(state, playerId); return {}; },
+  // Gatecrashers: lock the room so nobody new can add themselves, and take someone off the list
+  lock(state, { on }) { state.locked = !!on; return {}; },
+  kick(state, { playerId }) { const pl = kickPlayer(state, playerId); return { kicked: pl.id, result: { name: pl.n } }; },
   back(state, { playerId }) { comeBack(state, playerId); return {}; },
   // Planting on the host's phone (pass-the-phone): the host hands it over and doesn't look
   plantAdd(state, { playerId, kind, text }) { const x = addPlant(state, playerId, kind, text); return { result: { id: x.id, pub: x.pub } }; },
@@ -513,6 +517,7 @@ export function ownForfeit(state, playerId, id, action) {
 
 /* ---------- comings and goings ---------- */
 export function selfJoin(state, name) {
+  if (state.locked) fail("The host has locked this room. Ask them to add you.");
   const pl = addPlayer(state, name, null);
   pl.claimToken = newToken();
   return pl;
@@ -524,12 +529,34 @@ export function addPlayer(state, name, emoji) {
   if (!n) fail("Give them a name");
   const taken = new Set(state.players.map((p) => p.n.toLowerCase()));
   for (let k = 2; taken.has(n.toLowerCase()); k++) n = `${clean(name, 12)} ${k}`;
-  const i = state.players.length;
+  // ids never repeat, even after someone's removed (older saved rooms don't have pidSeq yet)
+  const i = state.pidSeq ?? Math.max(-1, ...state.players.map((p) => Number(String(p.id).slice(1)) || 0)) + 1;
+  state.pidSeq = i + 1;
   const pl = { id: "p" + i, n, emoji: G.EMOJIS.includes(emoji) ? emoji : null, c: G.COLORS[i % G.COLORS.length],
     tokens: state.settings.tokens, forf: 0, skips: 0, chall: 0, claimToken: null, mission: null, joinedPub: Math.max(state.pub, 0), leftPub: null };
   if (state.settings.missions) pl.mission = G.dealMission(state.players.concat(pl), n);
   state.players.push(pl);
   if (state.pub >= 0) feed(state, n, `joined at pub ${state.pub + 1} 👋`);
+  return pl;
+}
+// Take someone off the list completely (a gatecrasher, or a name added by mistake).
+// Everything they did goes too: catches they got or reported, their forfeits, surprises and quotes.
+export function kickPlayer(state, playerId) {
+  const pl = player(state, playerId);
+  if (state.players.length <= 1) fail("You can't remove everyone");
+  for (const c of state.catches || []) {
+    if (c.removed || (c.playerId !== pl.id && c.byId !== pl.id)) continue;
+    c.removed = true;
+    const victim = state.players.find((p) => p.id === c.playerId && p.id !== pl.id);
+    if (victim) { victim.forf = Math.max(0, victim.forf - 1); if (c.skipped) { victim.tokens++; victim.skips = Math.max(0, victim.skips - 1); } }
+    if (state.plan[c.pub]) state.plan[c.pub].forf = Math.max(0, (state.plan[c.pub].forf || 0) - 1);
+    state.forfeits = state.forfeits.filter((f) => f.catchId !== c.id);
+  }
+  state.forfeits = state.forfeits.filter((f) => f.playerId !== pl.id);
+  state.plants = (state.plants || []).filter((x) => x.by !== pl.id);
+  state.quotes = (state.quotes || []).filter((q) => q.by !== pl.id);
+  for (const p of state.players) if (p.mission && p.mission.bustedBy === pl.id) p.mission.bustedBy = null;
+  state.players = state.players.filter((p) => p.id !== pl.id);
   return pl;
 }
 export function leavePlayer(state, playerId) {

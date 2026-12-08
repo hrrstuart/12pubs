@@ -8,12 +8,14 @@ import { Server } from "socket.io";
 import * as G from "./game.js";
 import { RoomStore } from "./store.js";
 import { Stats, dashboardHtml } from "./stats.js";
+import { clientIp, Windows, Bucket, LIMITS } from "./limits.js";
 import { rulesPage, generatorPage, robotsTxt, sitemapXml } from "./seo.js";
 import { GameError, HOST_ACTIONS, publicState, nextEventAt, revealDue, claimPlayer, selfJoin, reportCatch, ownForfeit, writeMission, missionInfo, missionDone, bustMission, addQuote, myMission, swapMission, setEmoji, addPlant, myPlants, removePlant,
   feed, leavePlayer, comeBack, rotateHost, makeTakeover, useTakeover } from "./room.js";
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PORT = process.env.PORT || 3000;
+const HOST = process.env.HOST || undefined; // 127.0.0.1 in production: only Caddy can reach the app
 const DATA_FILE = process.env.DATA_FILE || path.join(ROOT, "..", "data", "rooms.json");
 const STATS_FILE = process.env.STATS_FILE || path.join(path.dirname(DATA_FILE), "stats.json");
 const STATS_KEY = process.env.STATS_KEY || ""; // password for /stats; the dashboard is off without one
@@ -25,6 +27,8 @@ const store = new RoomStore(DATA_FILE);
 const stats = new Stats(STATS_FILE);
 
 app.disable("x-powered-by");
+const windows = new Windows();
+const ipOf = (req) => clientIp(req.socket.remoteAddress, req.headers);
 
 // Count page loads of the app itself (a number per day, nothing else)
 app.get("/", (_req, _res, next) => { stats.bump("visits"); next(); });
@@ -32,6 +36,7 @@ app.get("/", (_req, _res, next) => { stats.bump("visits"); next(); });
 // Private stats dashboard: https://your-site/stats (any username, password = STATS_KEY)
 function statsAuth(req, res, next) {
   if (!STATS_KEY) return res.status(404).send("Stats are off. Set STATS_KEY to turn them on.");
+  if (!windows.hit("stats:" + ipOf(req), ...LIMITS.statsLoginsPerIp)) return res.status(429).send("Too many tries. Wait a few minutes.");
   const [, b64 = ""] = (req.headers.authorization || "").split(" ");
   const pass = Buffer.from(b64, "base64").toString().split(":").slice(1).join(":");
   if (pass === STATS_KEY) return next();
@@ -107,11 +112,27 @@ for (const s of store.rooms.values()) scheduleDrop(s);
 const broadcast = (state) => io.to(state.code).emit("state", publicState(state));
 
 /* ---------- sockets ---------- */
+// Too many connections from one place is a script, not a group of mates
+const openPerIp = new Map();
+io.use((socket, next) => {
+  const ip = clientIp(socket.handshake.address, socket.handshake.headers);
+  if ((openPerIp.get(ip) || 0) >= LIMITS.connectionsPerIp || !windows.hit("conn:" + ip, LIMITS.connectsPerIpPerMin, 60_000)) return next(new Error("Too many connections. Wait a minute."));
+  socket.data.ip = ip;
+  openPerIp.set(ip, (openPerIp.get(ip) || 0) + 1);
+  socket.on("disconnect", () => { const n = (openPerIp.get(ip) || 1) - 1; if (n > 0) openPerIp.set(ip, n); else openPerIp.delete(ip); });
+  next();
+});
+const slowDown = (key, [max, ms], msg) => { if (!windows.hit(key, max, ms)) throw new GameError(msg); };
+
 io.on("connection", (socket) => {
+  const bucket = new Bucket(LIMITS.actionsPerSecond, LIMITS.actionsBurst), ip = socket.data.ip;
+  let statEvents = 0;
   // Wrap every handler: errors become { ok:false, error } on the ack instead of crashing
   const on = (event, fn) => socket.on(event, (payload, cb) => {
     if (typeof payload === "function") { cb = payload; payload = {}; }
     const reply = typeof cb === "function" ? cb : () => {};
+    if (!bucket.take()) return reply({ ok: false, error: "Slow down a bit 🙂" });
+    if (payload !== null && typeof payload !== "object") payload = {};
     try { reply({ ok: true, ...(fn(payload || {}) || {}) }); }
     catch (e) {
       if (!(e instanceof GameError)) console.error(event, e);
@@ -126,6 +147,8 @@ io.on("connection", (socket) => {
   };
 
   on("room:create", (input) => {
+    slowDown("create:" + ip, LIMITS.createsPerIp, "You've started a lot of nights. Wait a few minutes.");
+    if (store.rooms.size >= LIMITS.maxRooms || !windows.hit("create:all", LIMITS.createsPerMin, 60_000)) throw new GameError("12 Pubs is mobbed right now. Try again in a few minutes.");
     const state = store.create(input);
     const pubs = Array.isArray(input && input.pubs) ? input.pubs.filter((p) => p && p.name) : [];
     stats.nightCreated(state, pubs.some((p) => typeof p.lat === "number") ? "dublin" : pubs.length ? "type" : "go");
@@ -136,8 +159,9 @@ io.on("connection", (socket) => {
 
   // Join or rejoin. Host token → host; player token → that player; otherwise a watcher.
   on("room:join", ({ code, hostToken, playerId, playerToken }) => {
+    slowDown("join:" + ip, LIMITS.joinsPerIp, "Too many tries. Wait a few minutes.");
     const state = store.get(code);
-    if (!state) throw new GameError("No room with that code");
+    if (!state) { slowDown("badcode:" + ip, LIMITS.badCodesPerIp, "Too many wrong codes. Wait a few minutes."); throw new GameError("No room with that code"); }
     const pl = state.players.find((p) => p.id === playerId);
     if (hostToken && hostToken === state.hostToken) {
       const mine = pl && playerToken && pl.claimToken === playerToken ? pl.id : null; // the host is usually playing too
@@ -150,6 +174,7 @@ io.on("connection", (socket) => {
 
   on("player:claim", ({ playerId }) => {
     const state = room();
+    if (state.locked) throw new GameError("The host has locked this room. Ask them to unlock it for a sec.");
     const token = claimPlayer(state, playerId);
     stats.bump("joins");
     socket.data.role = "player"; socket.data.playerId = playerId;
@@ -161,6 +186,7 @@ io.on("connection", (socket) => {
   on("player:selfJoin", ({ name }) => {
     const state = room();
     if (socket.data.role !== "watcher") throw new GameError("You're already in");
+    slowDown("selfjoin:" + ip, LIMITS.selfJoinsPerIp, "Too many names from here. Ask the host to add you.");
     const pl = selfJoin(state, name);
     stats.bump("joins");
     socket.data.role = "player"; socket.data.playerId = pl.id;
@@ -268,6 +294,7 @@ io.on("connection", (socket) => {
   });
   // Scanning the take-over QR
   on("room:takeover", ({ code, token, playerId, playerToken }) => {
+    slowDown("takeover:" + ip, LIMITS.takeoversPerIp, "Too many tries. Wait a few minutes.");
     const state = store.get(code);
     if (!state) throw new GameError("No room with that code");
     useTakeover(state, token); // throws if it's wrong or expired
@@ -279,6 +306,7 @@ io.on("connection", (socket) => {
 
   // Recap downloads and shares happen on the phone, so the phone tells us (just the count)
   on("stats:event", ({ type }) => {
+    if (++statEvents > 50) return {}; // a phone downloads a few images, not thousands
     if (type === "download") stats.bump("downloads");
     else if (type === "share") stats.bump("shares");
     else if (type === "card") stats.bump("cards");
@@ -300,10 +328,13 @@ io.on("connection", (socket) => {
     if (action === "addPlayer" && state.pub >= 0) stats.bump("lateJoins");
     if (action === "leave") stats.bump("leftEarly");
     if (out.schedule) scheduleDrop(state);
+    if (out.kicked) { // their phone goes back to just watching
+      for (const s of io.sockets.sockets.values()) if (s.data.code === state.code && s.data.playerId === out.kicked && s.data.role !== "host") { s.data.role = "watcher"; s.data.playerId = null; s.emit("kicked"); }
+    }
     broadcast(state);
     for (const b of [].concat(out.buzz || [])) { io.to(state.code).emit("buzz", b); if (b.kind === "plant") stats.bump("plantsPlayed"); }
     return out.result || {};
   });
 });
 
-server.listen(PORT, () => console.log(`12 Pubs running on http://localhost:${PORT}`));
+server.listen(PORT, HOST, () => console.log(`12 Pubs running on http://${HOST || "localhost"}:${PORT}`));
